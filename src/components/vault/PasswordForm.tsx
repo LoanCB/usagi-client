@@ -2,6 +2,7 @@ import type { FormEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { isCurrentOnly } from "./security-form";
 import type { SecurityForm } from "./types";
 
 interface PasswordFormProps {
@@ -45,11 +46,6 @@ function PasswordField({
 			/>
 		</label>
 	);
-}
-
-/** "remove" and "require" only prove the current password; they set no new one. */
-export function isCurrentOnly(form: SecurityForm): boolean {
-	return form === "remove" || form === "require";
 }
 
 export function PasswordForm({

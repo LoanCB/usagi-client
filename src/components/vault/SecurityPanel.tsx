@@ -8,7 +8,8 @@ import { getRepository } from "@/store/repository";
 import { useSettingsStore } from "@/store/settings";
 import { tauriVaultApi, type VaultApi, type VaultStatus } from "@/vault";
 import { AutoLockSetting } from "./AutoLockSetting";
-import { isCurrentOnly, PasswordForm } from "./PasswordForm";
+import { PasswordForm } from "./PasswordForm";
+import { isCurrentOnly } from "./security-form";
 import type { SecurityForm } from "./types";
 import { vaultErrorMessage } from "./vaultErrorMessage";
 
