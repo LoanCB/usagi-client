@@ -240,7 +240,7 @@ const CUSTOM_THEMES: {
 		color: "oklch(0.716 0.171 295)",
 		labelKey: "theme.dracula",
 	},
-	{ mode: "retro", color: "oklch(0.50 0.10 55)", labelKey: "theme.retro" },
+	{ mode: "retro", color: "oklch(0.45 0.11 45)", labelKey: "theme.retro" },
 	{ mode: "ember", color: "oklch(0.70 0.22 42)", labelKey: "theme.ember" },
 	{
 		mode: "deep-ocean",

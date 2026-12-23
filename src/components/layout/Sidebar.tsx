@@ -962,21 +962,26 @@ export function Sidebar() {
 		handleDragEnd,
 	} = useSidebarDnd();
 
-	useEffect(() => {
-		if (
-			(selectedProjectId === "calendar" && !calendarVisible) ||
-			(selectedProjectId === "archives" && !archivesVisible) ||
-			(selectedProjectId === "tags" && !tagsVisible)
-		) {
-			setSelectedProject(undefined);
-		}
-	}, [
-		selectedProjectId,
-		calendarVisible,
-		archivesVisible,
-		tagsVisible,
-		setSelectedProject,
-	]);
+	// Only the moment a view gets hidden sends its reader away: a hidden view
+	// stays reachable from the global search.
+	useEffect(
+		() =>
+			useSettingsStore.subscribe((settings, prev) => {
+				const selected = useUIStore.getState().selectedProjectId;
+				if (
+					(selected === "calendar" &&
+						prev.calendarVisible &&
+						!settings.calendarVisible) ||
+					(selected === "archives" &&
+						prev.archivesVisible &&
+						!settings.archivesVisible) ||
+					(selected === "tags" && prev.tagsVisible && !settings.tagsVisible)
+				) {
+					setSelectedProject(undefined);
+				}
+			}),
+		[setSelectedProject],
+	);
 
 	return (
 		<div

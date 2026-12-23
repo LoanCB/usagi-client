@@ -78,6 +78,10 @@ const fr: typeof en = {
 		search: "Rechercher…",
 		copyTitle: "Copier le titre",
 		rename: "Modifier le titre",
+		moreTags: "{{count}} tags de plus",
+		checklistProgress: "{{done}} élément(s) coché(s) sur {{total}}",
+		duplicateTo: "Dupliquer vers",
+		currentProject: "actuel",
 	},
 	priority: {
 		label: "Priorité",

@@ -92,6 +92,48 @@ describe("useTaskStore", () => {
 		expect(result.current.tasks.some((t) => t.id === "t2")).toBe(true);
 	});
 
+	it("duplicateTask copies into the target project, keeping only tags valid there", async () => {
+		const source: Task = {
+			...baseTask,
+			title: "Source",
+			description: "<p>notes</p>",
+			projectId: "p1",
+			priority: "high",
+			dueDate: "2026-05-01",
+			completedAt: "2026-04-11T10:00:00.000Z",
+			tags: [
+				{ id: "global", name: "g", color: null, projectId: null },
+				{ id: "p1-only", name: "x", color: null, projectId: "p1" },
+				{ id: "p2-only", name: "y", color: null, projectId: "p2" },
+			],
+		};
+		const copy: Task = { ...baseTask, id: "copy", projectId: "p2" };
+		const createTask = vi.fn().mockResolvedValue(copy);
+		const repo = makeRepo({ createTask });
+		useTaskStore.setState({ tasks: [source] });
+
+		await useTaskStore.getState().duplicateTask(repo, source, "p2", false);
+
+		expect(createTask).toHaveBeenCalledWith({
+			title: "Source",
+			description: "<p>notes</p>",
+			projectId: "p2",
+			priority: "high",
+			dueDate: "2026-05-01",
+			tagIds: ["global", "p2-only"],
+		});
+		expect(useTaskStore.getState().tasks).toEqual([source]);
+	});
+
+	it("duplicateTask shows the copy when the list on screen holds it", async () => {
+		const copy: Task = { ...baseTask, id: "copy" };
+		const repo = makeRepo({ createTask: vi.fn().mockResolvedValue(copy) });
+
+		await useTaskStore.getState().duplicateTask(repo, baseTask, null, true);
+
+		expect(useTaskStore.getState().tasks.map((t) => t.id)).toEqual(["copy"]);
+	});
+
 	it("deleteTask drops the purged task from tasks state", async () => {
 		useTaskStore.setState({
 			tasks: [baseTask],

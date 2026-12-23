@@ -8,6 +8,30 @@
 			"changes": {
 				"features": [
 					{
+						"en": "Right-click a task and choose \"Duplicate to\" to copy it into any project or the Inbox. The copy keeps its title, description, priority, due date and the tags that exist there, and starts uncompleted.",
+						"fr": "Faites un clic droit sur une tâche et choisissez « Dupliquer vers » pour la copier dans n'importe quel projet ou dans la boîte de réception. La copie garde son titre, sa description, sa priorité, son échéance et les tags qui existent dans ce projet, et repart non terminée."
+					},
+					{
+						"en": "A task whose description holds a checklist now shows its progress (for example 2/5) in the task list.",
+						"fr": "Une tâche dont la description contient une liste de cases à cocher affiche désormais sa progression (par exemple 2/5) dans la liste des tâches."
+					},
+					{
+						"en": "Hover the \"+N\" badge of a task to see the tags that don't fit on its row.",
+						"fr": "Survolez le badge « +N » d'une tâche pour voir les tags qui ne tiennent pas sur sa ligne."
+					},
+					{
+						"en": "New project icons: water drop, shield, euro, dollar and planning.",
+						"fr": "Nouvelles icônes de projet : goutte d'eau, bouclier, euro, dollar et planning."
+					},
+					{
+						"en": "The search palette (⌘K / Ctrl+K) now also opens views you hid from the sidebar, such as Calendar.",
+						"fr": "La palette de recherche (⌘K / Ctrl+K) ouvre désormais aussi les vues masquées de la barre latérale, comme le Calendrier."
+					},
+					{
+						"en": "The Retro theme is easier to read: darker text, opaque cards with firmer borders and a calmer paper background.",
+						"fr": "Le thème Rétro est plus lisible : texte plus foncé, cartes opaques aux bordures plus nettes et fond papier plus sobre."
+					},
+					{
 						"en": "You can now add, rename, recolor and delete a project's tags directly from its edit dialog.",
 						"fr": "Vous pouvez désormais ajouter, renommer, recolorer et supprimer les tags d'un projet directement depuis sa fenêtre de modification."
 					},
@@ -61,6 +85,14 @@
 					}
 				],
 				"fixes": [
+					{
+						"en": "Right-clicking no longer opens the browser's own menu (reload, inspect…); text fields keep it for copy and paste.",
+						"fr": "Le clic droit n'ouvre plus le menu natif du navigateur (recharger, inspecter…) ; les champs de texte le gardent pour copier-coller."
+					},
+					{
+						"en": "Scrollbars in the task detail, dialogs and side panels now match the rest of the app.",
+						"fr": "Les barres de défilement du détail d'une tâche, des fenêtres et des panneaux latéraux sont désormais identiques au reste de l'application."
+					},
 					{
 						"en": "You can reuse the name of a deleted tag, and a name already taken now shows a message instead of silently doing nothing.",
 						"fr": "Vous pouvez réutiliser le nom d'un tag supprimé, et un nom déjà pris affiche désormais un message au lieu de ne rien faire."

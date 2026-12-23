@@ -13,6 +13,16 @@ interface TaskStore {
 	loadArchivedTasks(repo: TodoRepository): Promise<void>;
 	refreshCounts(repo: TodoRepository): Promise<void>;
 	createTask(repo: TodoRepository, input: CreateTaskInput): Promise<Task>;
+	/**
+	 * Copies a task into `projectId` (null = Inbox), uncompleted. `showInList`
+	 * says whether the list on screen is one the copy belongs to.
+	 */
+	duplicateTask(
+		repo: TodoRepository,
+		task: Task,
+		projectId: string | null,
+		showInList: boolean,
+	): Promise<Task>;
 	updateTask(
 		repo: TodoRepository,
 		id: string,
@@ -65,6 +75,23 @@ export const useTaskStore = create<TaskStore>((set, get) => ({
 		set((s) => ({ tasks: [task, ...s.tasks] }));
 		get().refreshCounts(repo);
 		return task;
+	},
+
+	async duplicateTask(repo, task, projectId, showInList) {
+		const copy = await repo.createTask({
+			title: task.title,
+			description: task.description,
+			projectId,
+			priority: task.priority,
+			dueDate: task.dueDate,
+			// A project's own tags do not exist in another project.
+			tagIds: task.tags
+				.filter((tag) => tag.projectId === null || tag.projectId === projectId)
+				.map((tag) => tag.id),
+		});
+		if (showInList) set((s) => ({ tasks: [copy, ...s.tasks] }));
+		get().refreshCounts(repo);
+		return copy;
 	},
 
 	async updateTask(repo, id, patch) {

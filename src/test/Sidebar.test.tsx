@@ -127,6 +127,12 @@ describe("Sidebar — redirect on active view hidden", () => {
 		expect(mockSetSelectedProject).toHaveBeenCalledTimes(1);
 	});
 
+	it("keeps a view already hidden when it was opened from the search", () => {
+		setupStores({ calendarVisible: false, selectedProjectId: "calendar" });
+		render(<Sidebar />);
+		expect(mockSetSelectedProject).not.toHaveBeenCalled();
+	});
+
 	it("does NOT redirect when active view is Today (always visible)", async () => {
 		setupStores({ calendarVisible: false, selectedProjectId: "today" });
 		render(<Sidebar />);

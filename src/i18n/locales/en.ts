@@ -76,6 +76,10 @@ const en = {
 		search: "Search…",
 		copyTitle: "Copy title",
 		rename: "Rename",
+		moreTags: "{{count}} more tags",
+		checklistProgress: "{{done}} of {{total}} items checked",
+		duplicateTo: "Duplicate to",
+		currentProject: "current",
 	},
 	priority: {
 		label: "Priority",

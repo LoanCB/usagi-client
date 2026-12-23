@@ -247,13 +247,13 @@ describe("GlobalSearch — views", () => {
 		expect(mockSetSelectedProject).toHaveBeenCalledWith(undefined);
 	});
 
-	it("hides views turned off in the settings", () => {
+	it("still offers views turned off in the settings", () => {
 		useSettingsStore.setState({ calendarVisible: false });
 		render(<GlobalSearch />);
 
 		expect(
-			screen.queryByRole("option", { name: "Calendar" }),
-		).not.toBeInTheDocument();
+			screen.getByRole("option", { name: "Calendar" }),
+		).toBeInTheDocument();
 	});
 });
 

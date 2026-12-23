@@ -5,8 +5,10 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu";
+import { checklistProgress } from "@/lib/checklist";
 import { PRESET_ICONS } from "@/lib/icons";
 import { cn } from "@/lib/utils";
+import { useProjectStore } from "@/store/projects";
 import { getRepository } from "@/store/repository";
 import { useSettingsStore } from "@/store/settings";
 import { useTagStore } from "@/store/tags";
@@ -32,9 +34,15 @@ export function TaskItem({
 	onDeleteRequest,
 	readOnly = false,
 }: TaskItemProps) {
-	const { completeTask, uncompleteTask, archiveTask, updateTask } =
-		useTaskStore();
-	const { selectedTaskId, setSelectedTask } = useUIStore();
+	const {
+		completeTask,
+		uncompleteTask,
+		archiveTask,
+		updateTask,
+		duplicateTask,
+	} = useTaskStore();
+	const { selectedTaskId, setSelectedTask, selectedProjectId } = useUIStore();
+	const projects = useProjectStore((s) => s.projects);
 	const { tags } = useTagStore();
 	const { t } = useTranslation();
 	const colorblindMode = useSettingsStore((s) => s.colorblindMode);
@@ -92,6 +100,16 @@ export function TaskItem({
 
 	async function handleRename(title: string) {
 		await updateTask(getRepository(), task.id, { title });
+	}
+
+	async function handleDuplicate(projectId: string | null) {
+		// Views that list every project, or the target project itself.
+		const showInList =
+			selectedProjectId === undefined ||
+			selectedProjectId === "today" ||
+			selectedProjectId === "calendar" ||
+			selectedProjectId === projectId;
+		await duplicateTask(getRepository(), task, projectId, showInList);
 	}
 
 	async function handleTagToggle(tagId: string, checked: boolean) {
@@ -167,6 +185,7 @@ export function TaskItem({
 				<TaskMeta
 					dueDate={task.dueDate}
 					tags={task.tags}
+					checklist={checklistProgress(task.description)}
 					colorblindMode={colorblindMode}
 				/>
 			</ContextMenuTrigger>
@@ -179,6 +198,9 @@ export function TaskItem({
 					onArchive={handleArchive}
 					onDelete={() => onDeleteRequest(task.id)}
 					onTagToggle={handleTagToggle}
+					projects={projects}
+					currentProjectId={task.projectId}
+					onDuplicate={handleDuplicate}
 				/>
 			)}
 		</ContextMenu>

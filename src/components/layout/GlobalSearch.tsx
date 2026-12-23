@@ -21,7 +21,6 @@ import { useArchiveStore } from "@/store/archives";
 import { useProjectStore } from "@/store/projects";
 import { getRepository } from "@/store/repository";
 import { useSearchStore } from "@/store/search";
-import { useSettingsStore } from "@/store/settings";
 import { useTagStore } from "@/store/tags";
 import { useTaskStore } from "@/store/tasks";
 import { useUIStore } from "@/store/ui";
@@ -349,12 +348,9 @@ function SearchFooter({ mode }: { readonly mode: "search" | "action" }) {
 	);
 }
 
-/** Same list and visibility rules as the sidebar's views. */
+/** The sidebar's views, hidden ones included: search is how a hidden view stays reachable. */
 function useFilteredViews(q: string): ViewItem[] {
 	const { t } = useTranslation();
-	const tagsVisible = useSettingsStore((s) => s.tagsVisible);
-	const calendarVisible = useSettingsStore((s) => s.calendarVisible);
-	const archivesVisible = useSettingsStore((s) => s.archivesVisible);
 	return useMemo(() => {
 		const views: ViewItem[] = [
 			{
@@ -369,33 +365,22 @@ function useFilteredViews(q: string): ViewItem[] {
 				label: t("nav.allTasks"),
 				icon: ListChecksIcon,
 			},
-		];
-		if (tagsVisible) {
-			views.push({
-				id: "tags",
-				target: "tags",
-				label: t("nav.tags"),
-				icon: TagsIcon,
-			});
-		}
-		if (calendarVisible) {
-			views.push({
+			{ id: "tags", target: "tags", label: t("nav.tags"), icon: TagsIcon },
+			{
 				id: "calendar",
 				target: "calendar",
 				label: t("nav.calendar"),
 				icon: CalendarDaysIcon,
-			});
-		}
-		if (archivesVisible) {
-			views.push({
+			},
+			{
 				id: "archives",
 				target: "archives",
 				label: t("nav.archives"),
 				icon: ArchiveXIcon,
-			});
-		}
+			},
+		];
 		return views.filter((view) => view.label.toLowerCase().includes(q));
-	}, [t, tagsVisible, calendarVisible, archivesVisible, q]);
+	}, [t, q]);
 }
 
 export function GlobalSearch() {
