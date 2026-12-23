@@ -1,4 +1,10 @@
-import { type ReactNode, useEffect, useReducer, useRef } from "react";
+import {
+	type ReactNode,
+	useEffect,
+	useEffectEvent,
+	useReducer,
+	useRef,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { RecoveryPhraseStep } from "@/components/sync/RecoveryPhraseStep";
 import { Button } from "@/components/ui/button";
@@ -108,12 +114,15 @@ export function VaultGate({
 		}
 	}
 
-	// oxlint-disable-next-line react-doctor/no-set-state-after-await-in-effect -- dispatch is guarded by the started ref and the gate never unmounts before it resolves
-	// biome-ignore lint/correctness/useExhaustiveDependencies: runs once on mount; the started ref guards re-entry
+	// Reads the latest loadStatus without making the mount effect depend on it.
+	const loadStatusOnMount = useEffectEvent(() => {
+		void loadStatus();
+	});
+
 	useEffect(() => {
 		if (started.current) return;
 		started.current = true;
-		void loadStatus();
+		loadStatusOnMount();
 	}, []);
 
 	const { screen, busy, error } = state;

@@ -2,15 +2,24 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { RecoveryPhraseStep } from "@/components/sync/RecoveryPhraseStep";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { useWeakPasswordGuard } from "@/components/ui/useWeakPasswordGuard";
 import { getRepository } from "@/store/repository";
 import { useSettingsStore } from "@/store/settings";
 import { tauriVaultApi, type VaultApi, type VaultStatus } from "@/vault";
 import { AutoLockSetting } from "./AutoLockSetting";
+import { isCurrentOnly, PasswordForm } from "./PasswordForm";
 import type { SecurityForm } from "./types";
 import { vaultErrorMessage } from "./vaultErrorMessage";
+
+function statusMessageKey(keychain: boolean, syncBound: boolean) {
+	if (keychain) {
+		return syncBound
+			? "vault.securityKeychainSynced"
+			: "vault.securityKeychain";
+	}
+	return syncBound ? "vault.securitySynced" : "vault.securityPassword";
+}
 
 interface SecurityPanelProps {
 	api?: VaultApi;
@@ -70,11 +79,6 @@ export function SecurityPanel({
 		setLoadAttempt((n) => n + 1);
 	}
 
-	const currentOnly = form === "remove" || form === "require";
-	const missingRequired =
-		(form !== null && form !== "set" && current === "") ||
-		((form === "set" || form === "change") && next === "");
-
 	function open(which: SecurityForm) {
 		setForm(which);
 		setCurrent("");
@@ -86,7 +90,7 @@ export function SecurityPanel({
 
 	async function submit(e: { preventDefault(): void }) {
 		e.preventDefault();
-		if (currentOnly) {
+		if (isCurrentOnly(form)) {
 			void apply();
 			return;
 		}
@@ -166,17 +170,7 @@ export function SecurityPanel({
 
 	return (
 		<div className="flex flex-col gap-4 py-4" role="tabpanel">
-			<p className="text-sm">
-				{keychain
-					? t(
-							locked
-								? "vault.securityKeychainSynced"
-								: "vault.securityKeychain",
-						)
-					: locked
-						? t("vault.securitySynced")
-						: t("vault.securityPassword")}
-			</p>
+			<p className="text-sm">{t(statusMessageKey(keychain, locked))}</p>
 			{saved && (
 				<p className="text-xs text-muted-foreground">{t("vault.saved")}</p>
 			)}
@@ -219,71 +213,20 @@ export function SecurityPanel({
 			<AutoLockSetting disabled={keychain} />
 
 			{form && (
-				<form
+				<PasswordForm
+					form={form}
+					current={current}
+					next={next}
+					confirm={confirm}
+					onCurrentChange={setCurrent}
+					onNextChange={setNext}
+					onConfirmChange={setConfirm}
+					error={error}
+					busy={busy}
+					dialog={dialog}
 					onSubmit={submit}
-					className="flex max-w-sm flex-col gap-3 border-t border-border pt-4"
-				>
-					{form !== "set" && (
-						<label
-							className="flex flex-col gap-1.5 text-sm"
-							htmlFor="security-current"
-						>
-							{t("vault.currentPassword")}
-							<Input
-								id="security-current"
-								type="password"
-								autoComplete="current-password"
-								value={current}
-								onChange={(e) => setCurrent(e.target.value)}
-							/>
-						</label>
-					)}
-					{!currentOnly && (
-						<>
-							<label
-								className="flex flex-col gap-1.5 text-sm"
-								htmlFor="security-new"
-							>
-								{t("vault.newPassword")}
-								<Input
-									id="security-new"
-									type="password"
-									autoComplete="new-password"
-									value={next}
-									onChange={(e) => setNext(e.target.value)}
-								/>
-							</label>
-							<label
-								className="flex flex-col gap-1.5 text-sm"
-								htmlFor="security-confirm"
-							>
-								{t("vault.confirmPassword")}
-								<Input
-									id="security-confirm"
-									type="password"
-									autoComplete="new-password"
-									value={confirm}
-									onChange={(e) => setConfirm(e.target.value)}
-								/>
-							</label>
-						</>
-					)}
-					{form === "remove" && (
-						<p className="text-xs text-muted-foreground">
-							{t("vault.noPasswordHint")}
-						</p>
-					)}
-					{error && <p className="text-xs text-destructive">{error}</p>}
-					{dialog}
-					<div className="flex gap-2">
-						<Button type="submit" disabled={busy || missingRequired}>
-							{t("vault.save")}
-						</Button>
-						<Button type="button" variant="ghost" onClick={() => setForm(null)}>
-							{t("vault.cancel")}
-						</Button>
-					</div>
-				</form>
+					onCancel={() => setForm(null)}
+				/>
 			)}
 		</div>
 	);
