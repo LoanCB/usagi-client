@@ -1,5 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NO_IMPORT_GAPS } from "@/db/import-resolution";
 import type { TodoRepository } from "@/db/repository";
 import type { Task } from "@/types";
 import { useTaskStore } from "./tasks";
@@ -44,17 +45,24 @@ function makeRepo(overrides: Partial<TodoRepository> = {}): TodoRepository {
 		deleteTag: vi.fn(),
 		isTagUsedInProjectTasks: vi.fn().mockResolvedValue(false),
 		moveTasksToProject: vi.fn().mockResolvedValue(undefined),
-		reorderTasks: vi.fn().mockResolvedValue(undefined),
+		moveTask: vi.fn().mockResolvedValue(undefined),
 		getSettings: vi.fn().mockResolvedValue({}),
 		setSetting: vi.fn().mockResolvedValue(undefined),
 		bulkImport: vi.fn().mockResolvedValue(undefined),
+		previewImport: vi.fn().mockResolvedValue(NO_IMPORT_GAPS),
 		getProjectGroups: vi.fn().mockResolvedValue([]),
 		createProjectGroup: vi.fn(),
 		updateProjectGroup: vi.fn(),
 		deleteProjectGroup: vi.fn(),
-		reorderProjects: vi.fn().mockResolvedValue(undefined),
-		reorderProjectGroups: vi.fn().mockResolvedValue(undefined),
+		moveProject: vi.fn().mockResolvedValue(undefined),
+		moveProjectGroup: vi.fn().mockResolvedValue(undefined),
 		assignProjectToGroup: vi.fn().mockResolvedValue(undefined),
+		getArchivedProjects: vi.fn().mockResolvedValue([]),
+		archiveProject: vi.fn().mockResolvedValue(undefined),
+		unarchiveProject: vi.fn().mockResolvedValue(undefined),
+		getArchivedProjectGroups: vi.fn().mockResolvedValue([]),
+		archiveProjectGroup: vi.fn().mockResolvedValue(undefined),
+		unarchiveProjectGroup: vi.fn().mockResolvedValue(undefined),
 		...overrides,
 	};
 }
@@ -82,6 +90,48 @@ describe("useTaskStore", () => {
 			await result.current.createTask(repo, { title: "New task" });
 		});
 		expect(result.current.tasks.some((t) => t.id === "t2")).toBe(true);
+	});
+
+	it("duplicateTask copies into the target project, keeping only tags valid there", async () => {
+		const source: Task = {
+			...baseTask,
+			title: "Source",
+			description: "<p>notes</p>",
+			projectId: "p1",
+			priority: "high",
+			dueDate: "2026-05-01",
+			completedAt: "2026-04-11T10:00:00.000Z",
+			tags: [
+				{ id: "global", name: "g", color: null, projectId: null },
+				{ id: "p1-only", name: "x", color: null, projectId: "p1" },
+				{ id: "p2-only", name: "y", color: null, projectId: "p2" },
+			],
+		};
+		const copy: Task = { ...baseTask, id: "copy", projectId: "p2" };
+		const createTask = vi.fn().mockResolvedValue(copy);
+		const repo = makeRepo({ createTask });
+		useTaskStore.setState({ tasks: [source] });
+
+		await useTaskStore.getState().duplicateTask(repo, source, "p2", false);
+
+		expect(createTask).toHaveBeenCalledWith({
+			title: "Source",
+			description: "<p>notes</p>",
+			projectId: "p2",
+			priority: "high",
+			dueDate: "2026-05-01",
+			tagIds: ["global", "p2-only"],
+		});
+		expect(useTaskStore.getState().tasks).toEqual([source]);
+	});
+
+	it("duplicateTask shows the copy when the list on screen holds it", async () => {
+		const copy: Task = { ...baseTask, id: "copy" };
+		const repo = makeRepo({ createTask: vi.fn().mockResolvedValue(copy) });
+
+		await useTaskStore.getState().duplicateTask(repo, baseTask, null, true);
+
+		expect(useTaskStore.getState().tasks.map((t) => t.id)).toEqual(["copy"]);
 	});
 
 	it("deleteTask drops the purged task from tasks state", async () => {
@@ -192,34 +242,35 @@ describe("useTaskStore", () => {
 		expect(result.current.archivedTasks).toHaveLength(0);
 	});
 
-	it("reorderTasks applies optimistic in-memory reorder immediately", async () => {
+	it("moveTask applies optimistic in-memory reorder immediately", async () => {
+		// t3 moves between t1 and t2, not to the top: a store that ignored prevId
+		// and always inserted at index 0 would also pass a top-of-list move, so
+		// this needs a move whose result depends on prevId actually being read.
 		const t1: Task = { ...baseTask, id: "t1", sortOrder: 0 };
 		const t2: Task = { ...baseTask, id: "t2", sortOrder: 1 };
-		useTaskStore.setState({ tasks: [t1, t2], loading: false });
+		const t3: Task = { ...baseTask, id: "t3", sortOrder: 2 };
+		useTaskStore.setState({ tasks: [t1, t2, t3], loading: false });
 		const repo = makeRepo({
-			reorderTasks: vi.fn().mockResolvedValue(undefined),
+			moveTask: vi.fn().mockResolvedValue(undefined),
 		});
 		const { result } = renderHook(() => useTaskStore());
 		await act(async () => {
-			await result.current.reorderTasks(repo, ["t2", "t1"]);
+			await result.current.moveTask(repo, "t3", "t1", "t2");
 		});
-		expect(result.current.tasks[0].id).toBe("t2");
-		expect(result.current.tasks[0].sortOrder).toBe(0);
-		expect(result.current.tasks[1].id).toBe("t1");
-		expect(result.current.tasks[1].sortOrder).toBe(1);
+		expect(result.current.tasks.map((t) => t.id)).toEqual(["t1", "t3", "t2"]);
 	});
 
-	it("reorderTasks rolls back to previous state when repo throws", async () => {
+	it("moveTask rolls back to previous state when repo throws", async () => {
 		const t1: Task = { ...baseTask, id: "t1", sortOrder: 0 };
 		const t2: Task = { ...baseTask, id: "t2", sortOrder: 1 };
 		useTaskStore.setState({ tasks: [t1, t2], loading: false });
 		const repo = makeRepo({
-			reorderTasks: vi.fn().mockRejectedValue(new Error("DB error")),
+			moveTask: vi.fn().mockRejectedValue(new Error("DB error")),
 		});
 		const { result } = renderHook(() => useTaskStore());
 		await act(async () => {
 			await expect(
-				result.current.reorderTasks(repo, ["t2", "t1"]),
+				result.current.moveTask(repo, "t2", null, "t1"),
 			).rejects.toThrow("DB error");
 		});
 		expect(result.current.tasks[0].id).toBe("t1");

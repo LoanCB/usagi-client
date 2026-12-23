@@ -1,4 +1,4 @@
-import { Archive, Copy, Pencil, Trash2 } from "lucide-react";
+import { Archive, Copy, CopyPlus, Inbox, Pencil, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
 	ContextMenuCheckboxItem,
@@ -6,9 +6,13 @@ import {
 	ContextMenuGroupLabel,
 	ContextMenuItem,
 	ContextMenuSeparator,
+	ContextMenuSub,
+	ContextMenuSubContent,
+	ContextMenuSubTrigger,
 } from "@/components/ui/context-menu";
 import { GroupColorShape } from "@/components/ui/GroupColorShape";
-import type { Tag } from "@/types";
+import { PRESET_ICONS } from "@/lib/icons";
+import type { Project, Tag } from "@/types";
 
 interface TaskContextMenuProps {
 	readonly taskTagIds: readonly string[];
@@ -18,6 +22,60 @@ interface TaskContextMenuProps {
 	readonly onArchive: () => void;
 	readonly onDelete: () => void;
 	readonly onTagToggle: (tagId: string, checked: boolean) => void;
+	readonly projects: readonly Project[];
+	readonly currentProjectId: string | null;
+	/** null = Inbox */
+	readonly onDuplicate: (projectId: string | null) => void;
+}
+
+function DuplicateSubmenu({
+	projects,
+	currentProjectId,
+	onDuplicate,
+}: Pick<
+	TaskContextMenuProps,
+	"projects" | "currentProjectId" | "onDuplicate"
+>) {
+	const { t } = useTranslation();
+	const currentLabel = (projectId: string | null) =>
+		projectId === currentProjectId && (
+			<span className="ml-auto pl-3 text-xs text-muted-foreground">
+				{t("task.currentProject")}
+			</span>
+		);
+	return (
+		<ContextMenuSub>
+			<ContextMenuSubTrigger>
+				<CopyPlus className="h-4 w-4" />
+				{t("task.duplicateTo")}
+			</ContextMenuSubTrigger>
+			<ContextMenuSubContent className="max-h-80 p-1">
+				<ContextMenuItem onClick={() => onDuplicate(null)}>
+					<Inbox className="h-4 w-4" />
+					{t("nav.inbox")}
+					{currentLabel(null)}
+				</ContextMenuItem>
+				{projects.map((project) => {
+					const ProjectIcon = (
+						PRESET_ICONS.find((i) => i.name === project.icon) ?? PRESET_ICONS[0]
+					).icon;
+					return (
+						<ContextMenuItem
+							key={project.id}
+							onClick={() => onDuplicate(project.id)}
+						>
+							<ProjectIcon
+								className="h-4 w-4"
+								style={{ color: project.color ?? undefined }}
+							/>
+							<span className="truncate">{project.name}</span>
+							{currentLabel(project.id)}
+						</ContextMenuItem>
+					);
+				})}
+			</ContextMenuSubContent>
+		</ContextMenuSub>
+	);
 }
 
 export function TaskContextMenu({
@@ -28,6 +86,9 @@ export function TaskContextMenu({
 	onArchive,
 	onDelete,
 	onTagToggle,
+	projects,
+	currentProjectId,
+	onDuplicate,
 }: TaskContextMenuProps) {
 	const { t } = useTranslation();
 	const taskTagIdSet = new Set(taskTagIds);
@@ -42,6 +103,11 @@ export function TaskContextMenu({
 				<Pencil className="h-4 w-4" />
 				{t("task.rename")}
 			</ContextMenuItem>
+			<DuplicateSubmenu
+				projects={projects}
+				currentProjectId={currentProjectId}
+				onDuplicate={onDuplicate}
+			/>
 			<ContextMenuSeparator />
 			<ContextMenuItem onClick={onArchive}>
 				<Archive className="h-4 w-4" />

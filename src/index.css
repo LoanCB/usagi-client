@@ -116,6 +116,22 @@
 	will-change: filter, transform;
 }
 
+/* ── Native scrollbars, drawn like the ScrollArea component ── */
+::-webkit-scrollbar {
+	width: 10px;
+	height: 10px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+	background: transparent;
+}
+::-webkit-scrollbar-thumb {
+	background: var(--border);
+	border: 2px solid transparent;
+	border-radius: 9999px;
+	background-clip: padding-box;
+}
+
 /* ── Flat surface fallbacks (no glassmorphism) ─────────────── */
 .glass-sidebar {
 	background: var(--card);

@@ -23,6 +23,8 @@ import {
 import { useTranslation } from "react-i18next";
 import { ChangelogList } from "@/components/layout/ChangelogList";
 import { ImportConfirmDialog } from "@/components/layout/ImportConfirmDialog";
+import { SyncPanel } from "@/components/sync/SyncPanel";
+import { productionSyncDeps } from "@/components/sync/sync-panel-deps";
 import { ProjectFilter } from "@/components/tasks/ProjectFilter";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -34,7 +36,10 @@ import {
 	DialogTrigger,
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
+import { SecurityPanel } from "@/components/vault/SecurityPanel";
+import type { ImportGaps } from "@/db/import-resolution";
 import { useUpdaterContext } from "@/hooks/useUpdater";
+import { readBackupText, SEALED_BACKUP_EXTENSION } from "@/lib/backup-file";
 import { getDisplayVersions } from "@/lib/changelog";
 import {
 	type ExportData,
@@ -46,11 +51,19 @@ import { cn } from "@/lib/utils";
 import { getRepository } from "@/store/repository";
 import { type NotificationTime, useSettingsStore } from "@/store/settings";
 import { type ShortcutAction, useShortcutsStore } from "@/store/shortcuts";
+import { useUIStore } from "@/store/ui";
 import { useTheme } from "@/theme/ThemeProvider";
 import type { ThemeMode } from "@/theme/types";
+import type { SettingsTab } from "@/types/settings-tab";
+import { openBackup } from "@/vault";
 
 interface SettingsDialogProps {
 	readonly children: ReactElement;
+	/** Controlled open state, so the sync status banner can open the dialog
+	 * directly on its own tab. Uncontrolled (trigger-only) when omitted — the
+	 * existing Sidebar usage keeps working unchanged. */
+	readonly open?: boolean;
+	readonly onOpenChange?: (open: boolean) => void;
 }
 
 interface TimeSegmentProps {
@@ -62,6 +75,7 @@ interface TimeSegmentProps {
 }
 
 function TimeSegment({ field, value, step, onAdj, onSet }: TimeSegmentProps) {
+	const { t } = useTranslation();
 	const [draft, setDraft] = useState<string | null>(null);
 	const max = field === "hour" ? 23 : 59;
 
@@ -76,6 +90,7 @@ function TimeSegment({ field, value, step, onAdj, onSet }: TimeSegmentProps) {
 			<button
 				type="button"
 				onClick={() => onAdj(step)}
+				aria-label={t("common.increase")}
 				className="h-4 w-5 flex items-center justify-center text-muted-foreground/50 hover:text-foreground transition-colors"
 			>
 				<ChevronUp className="h-3 w-3" />
@@ -115,6 +130,7 @@ function TimeSegment({ field, value, step, onAdj, onSet }: TimeSegmentProps) {
 			<button
 				type="button"
 				onClick={() => onAdj(-step)}
+				aria-label={t("common.decrease")}
 				className="h-4 w-5 flex items-center justify-center text-muted-foreground/50 hover:text-foreground transition-colors"
 			>
 				<ChevronDown className="h-3 w-3" />
@@ -224,7 +240,7 @@ const CUSTOM_THEMES: {
 		color: "oklch(0.716 0.171 295)",
 		labelKey: "theme.dracula",
 	},
-	{ mode: "retro", color: "oklch(0.50 0.10 55)", labelKey: "theme.retro" },
+	{ mode: "retro", color: "oklch(0.45 0.11 45)", labelKey: "theme.retro" },
 	{ mode: "ember", color: "oklch(0.70 0.22 42)", labelKey: "theme.ember" },
 	{
 		mode: "deep-ocean",
@@ -848,9 +864,22 @@ const EXPORT_GROUPS: {
 	},
 ];
 
+/**
+ * A parsed backup together with what importing it would cost this device.
+ *
+ * The two travel as one value because they are only ever meaningful together:
+ * the gaps describe this payload against the rows present right now, so a
+ * pendingImport without them would let the dialog ask for consent it cannot
+ * describe. Both modes are precomputed because the dialog owns the mode toggle.
+ */
+type PendingImport = {
+	data: ExportData;
+	gaps: Record<"merge" | "replace", ImportGaps>;
+};
+
 type DataPanelState = {
 	exportOptions: ExportOptions;
-	pendingImport: ExportData | null;
+	pendingImport: PendingImport | null;
 	error: string | null;
 };
 
@@ -859,7 +888,7 @@ type DataPanelAction =
 	| { type: "setProjectIds"; value: ExportOptions["projectIds"] }
 	| { type: "clearError" }
 	| { type: "setError"; message: string }
-	| { type: "setPendingImport"; value: ExportData | null }
+	| { type: "setPendingImport"; value: PendingImport | null }
 	| { type: "importFailed"; message: string };
 
 const initialDataPanel: DataPanelState = {
@@ -961,11 +990,17 @@ function DataPanel() {
 		dataDispatch({ type: "clearError" });
 		const path = await open({
 			multiple: false,
-			filters: [{ name: "JSON", extensions: ["json"] }],
+			filters: [
+				{ name: "Bunly", extensions: ["json", SEALED_BACKUP_EXTENSION] },
+			],
 		});
 		if (!path || Array.isArray(path)) return;
 		try {
-			const raw = await readTextFile(path);
+			const raw = await readBackupText(
+				path,
+				await readTextFile(path),
+				openBackup,
+			);
 			const parsed = JSON.parse(raw) as ExportData;
 			if (
 				parsed.version !== 1 ||
@@ -976,7 +1011,19 @@ function DataPanel() {
 				dataDispatch({ type: "setError", message: t("data.importError") });
 				return;
 			}
-			dataDispatch({ type: "setPendingImport", value: parsed });
+			// Both previews run inside this try, so a payload that parses but cannot
+			// be resolved still reports as a bad file rather than throwing on open.
+			const repo = getRepository();
+			dataDispatch({
+				type: "setPendingImport",
+				value: {
+					data: parsed,
+					gaps: {
+						merge: await repo.previewImport(parsed, "merge"),
+						replace: await repo.previewImport(parsed, "replace"),
+					},
+				},
+			});
 		} catch {
 			dataDispatch({ type: "setError", message: t("data.importError") });
 		}
@@ -985,7 +1032,7 @@ function DataPanel() {
 	async function handleImportConfirm(strategy: "merge" | "replace") {
 		if (!pendingImport) return;
 		try {
-			await getRepository().bulkImport(pendingImport, strategy);
+			await getRepository().bulkImport(pendingImport.data, strategy);
 			dataDispatch({ type: "setPendingImport", value: null });
 			window.location.reload();
 		} catch {
@@ -1051,6 +1098,9 @@ function DataPanel() {
 						>
 							{t("data.export")}
 						</Button>
+						<p className="text-xs text-muted-foreground">
+							{t("data.exportPlaintextWarning")}
+						</p>
 					</div>
 
 					{/* Card Import */}
@@ -1138,7 +1188,8 @@ function DataPanel() {
 			</div>
 			{pendingImport && (
 				<ImportConfirmDialog
-					data={pendingImport}
+					data={pendingImport.data}
+					gaps={pendingImport.gaps}
 					onConfirm={handleImportConfirm}
 					onCancel={() =>
 						dataDispatch({ type: "setPendingImport", value: null })
@@ -1157,16 +1208,42 @@ function ChangelogPanel() {
 	);
 }
 
-export function SettingsDialog({ children }: SettingsDialogProps) {
+export function SettingsDialog({
+	children,
+	open,
+	onOpenChange,
+}: SettingsDialogProps) {
 	const { t } = useTranslation();
-	const [activeTab, setActiveTab] = useState<
-		"general" | "customization" | "notifications" | "data" | "changelog"
-	>("general");
+	const settingsOpen = useUIStore((s) => s.settingsOpen);
+	const settingsTab = useUIStore((s) => s.settingsTab);
+	const [activeTab, setActiveTab] = useState<SettingsTab>("general");
+	// Raised while the sync panel shows the one-shot recovery key. base-ui
+	// unmounts the portal on close, which would destroy the only copy of it.
+	const [dismissBlocked, setDismissBlocked] = useState(false);
+
+	// Honour the tab whoever opened the dialog asked for. Keyed on settingsOpen
+	// too, so a second banner click after the user wandered off the Sync tab
+	// still lands there.
+	useEffect(() => {
+		if (settingsOpen) setActiveTab(settingsTab);
+	}, [settingsOpen, settingsTab]);
 
 	return (
-		<Dialog>
+		<Dialog
+			open={open}
+			onOpenChange={(next, eventDetails) => {
+				if (!next && dismissBlocked) {
+					eventDetails.cancel();
+					return;
+				}
+				onOpenChange?.(next);
+			}}
+		>
 			<DialogTrigger render={children} />
-			<DialogContent className="flex flex-col h-[min(85vh,52rem)] max-h-[525px] sm:max-w-[min(calc(100%-2rem),48rem)]">
+			<DialogContent
+				showCloseButton={!dismissBlocked}
+				className="flex flex-col h-[min(85vh,52rem)] max-h-[525px] sm:max-w-[min(calc(100%-2rem),48rem)]"
+			>
 				<DialogHeader className="border-b border-border pb-0">
 					<DialogTitle>{t("settings.title")}</DialogTitle>
 					<div className="flex mt-3" role="tablist">
@@ -1175,24 +1252,20 @@ export function SettingsDialog({ children }: SettingsDialogProps) {
 								["general", t("settings.tabGeneral")],
 								["customization", t("settings.tabCustomization")],
 								["notifications", t("settings.notifications")],
+								["sync", t("sync.tab")],
+								["security", t("settings.tabSecurity")],
 								["data", t("data.title")],
 								["changelog", t("changelog.tab")],
-							] as [
-								(
-									| "general"
-									| "customization"
-									| "notifications"
-									| "data"
-									| "changelog"
-								),
-								string,
-							][]
+							] as [SettingsTab, string][]
 						).map(([id, label]) => (
 							<button
 								key={id}
 								type="button"
 								role="tab"
 								aria-selected={activeTab === id}
+								// Leaving the Sync tab unmounts the panel, which is exactly
+								// what would destroy a recovery key still on screen.
+								disabled={dismissBlocked}
 								onClick={() => setActiveTab(id)}
 								className={cn(
 									"px-3 py-2 text-xs font-medium border-b-2 -mb-px transition-colors",
@@ -1207,10 +1280,21 @@ export function SettingsDialog({ children }: SettingsDialogProps) {
 					</div>
 				</DialogHeader>
 
-				<div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
+				{/* Bleed into the dialog's p-4 so the scrollbar and focus rings get a
+				    gutter instead of overlapping or being clipped by overflow. */}
+				<div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden -mx-4 px-4">
 					{activeTab === "general" && <GeneralPanel />}
 					{activeTab === "customization" && <CustomizationPanel />}
 					{activeTab === "notifications" && <NotificationsPanel />}
+					{activeTab === "sync" && (
+						<SyncPanel
+							deps={productionSyncDeps()}
+							onDismissBlockedChange={setDismissBlocked}
+						/>
+					)}
+					{activeTab === "security" && (
+						<SecurityPanel onDismissBlockedChange={setDismissBlocked} />
+					)}
 					{activeTab === "data" && <DataPanel />}
 					{activeTab === "changelog" && <ChangelogPanel />}
 				</div>

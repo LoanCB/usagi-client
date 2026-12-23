@@ -1,10 +1,4 @@
-import {
-	act,
-	fireEvent,
-	render,
-	screen,
-	waitFor,
-} from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@/i18n";
 import { vi } from "vitest";
@@ -14,6 +8,7 @@ import { useSettingsStore } from "@/store/settings";
 import { useTagStore } from "@/store/tags";
 import { useTaskStore } from "@/store/tasks";
 import { useUIStore } from "@/store/ui";
+import { MemoryRepository } from "@/test-harness/MemoryRepository";
 import type { Project } from "@/types";
 
 vi.mock("@/store/repository", () => ({
@@ -132,10 +127,57 @@ describe("Sidebar — redirect on active view hidden", () => {
 		expect(mockSetSelectedProject).toHaveBeenCalledTimes(1);
 	});
 
+	it("keeps a view already hidden when it was opened from the search", () => {
+		setupStores({ calendarVisible: false, selectedProjectId: "calendar" });
+		render(<Sidebar />);
+		expect(mockSetSelectedProject).not.toHaveBeenCalled();
+	});
+
 	it("does NOT redirect when active view is Today (always visible)", async () => {
 		setupStores({ calendarVisible: false, selectedProjectId: "today" });
 		render(<Sidebar />);
 		expect(mockSetSelectedProject).not.toHaveBeenCalled();
+	});
+});
+
+describe("Sidebar — rendered order", () => {
+	// Every other ordering test in this repository asserts what the repository
+	// returns. None asserted what the sidebar draws, which is how a memo that
+	// re-sorted the repository's answer on the dead sortOrder column survived:
+	// the drag wrote sort_key, the repository returned the new order, and the
+	// component threw it away.
+	function renderedProjectNames(container: HTMLElement): (string | null)[] {
+		return Array.from(
+			container.querySelectorAll<HTMLElement>("[data-dnd-item]"),
+		).map(
+			(el) => el.querySelector("button")?.getAttribute("aria-label") ?? null,
+		);
+	}
+
+	it("draws projects in repository order after a move", async () => {
+		const repo = new MemoryRepository();
+		// Creation stamps sortOrder 1, 2, 3 and nothing ever updates it again, so
+		// the move below makes the two orderings disagree on purpose.
+		const alpha = await repo.createProject({ name: "Alpha" });
+		await repo.createProject({ name: "Beta" });
+		const gamma = await repo.createProject({ name: "Gamma" });
+
+		await useProjectStore.getState().loadProjects(repo);
+		await act(async () => {
+			await useProjectStore
+				.getState()
+				.moveProject(repo, alpha.id, null, gamma.id);
+		});
+
+		// Repository order is Alpha, Gamma, Beta; sortOrder still says
+		// Alpha, Beta, Gamma.
+		expect((await repo.getProjects()).map((p) => p.name)).toEqual([
+			"Alpha",
+			"Gamma",
+			"Beta",
+		]);
+		const { container } = render(<Sidebar />);
+		expect(renderedProjectNames(container)).toEqual(["Alpha", "Gamma", "Beta"]);
 	});
 });
 
@@ -146,6 +188,8 @@ describe("ProjectNavItem — quick tag creation", () => {
 		color: "#3b82f6",
 		icon: null,
 		sortOrder: 0,
+		sortKey: "a0",
+		archivedAt: null,
 		groupId: null,
 		createdAt: new Date().toISOString(),
 		updatedAt: new Date().toISOString(),
@@ -182,36 +226,40 @@ describe("ProjectNavItem — quick tag creation", () => {
 		expect(await screen.findByText(/new tag/i)).toBeInTheDocument();
 	});
 
-	it("shows the tag name input when hovering the New tag submenu trigger", async () => {
-		const user = userEvent.setup();
-		render(<Sidebar />);
-
+	async function openNewTag(user: ReturnType<typeof userEvent.setup>) {
 		await user.pointer({
 			keys: "[MouseRight]",
 			target: screen.getByText("Design"),
 		});
+		await user.click(await screen.findByText(/new tag/i));
+		return screen.findByPlaceholderText(/tag name/i);
+	}
 
-		const newTagTrigger = await screen.findByText(/new tag/i);
-		await user.hover(newTagTrigger);
+	it("opens a dialog when New tag is clicked, without any hovering", async () => {
+		const user = userEvent.setup();
+		render(<Sidebar />);
 
-		expect(await screen.findByPlaceholderText(/tag name/i)).toBeInTheDocument();
+		expect(await openNewTag(user)).toBeInTheDocument();
+		expect(screen.getByRole("dialog")).toBeInTheDocument();
 	});
 
-	it("calls createTag with the correct projectId on Enter", async () => {
+	it("keeps the dialog open when the pointer moves away", async () => {
 		const user = userEvent.setup();
 		render(<Sidebar />);
 
-		await user.pointer({
-			keys: "[MouseRight]",
-			target: screen.getByText("Design"),
-		});
+		const input = await openNewTag(user);
+		await user.type(input, "UI review");
+		await user.unhover(input);
+		await user.hover(document.body);
 
-		const newTagTrigger = await screen.findByText(/new tag/i);
-		await user.hover(newTagTrigger);
+		expect(screen.getByPlaceholderText(/tag name/i)).toHaveValue("UI review");
+	});
 
-		const input = await screen.findByPlaceholderText(/tag name/i);
-		fireEvent.change(input, { target: { value: "UI review" } });
-		fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
+	it("calls createTag with the correct projectId on Enter, then closes", async () => {
+		const user = userEvent.setup();
+		render(<Sidebar />);
+
+		await user.type(await openNewTag(user), "UI review{Enter}");
 
 		await waitFor(() => {
 			expect(mockCreateTag).toHaveBeenCalledWith(
@@ -222,26 +270,8 @@ describe("ProjectNavItem — quick tag creation", () => {
 				}),
 			);
 		});
-	});
-
-	it("clears the name input after tag creation", async () => {
-		const user = userEvent.setup();
-		render(<Sidebar />);
-
-		await user.pointer({
-			keys: "[MouseRight]",
-			target: screen.getByText("Design"),
-		});
-
-		const newTagTrigger = await screen.findByText(/new tag/i);
-		await user.hover(newTagTrigger);
-
-		const input = await screen.findByPlaceholderText(/tag name/i);
-		fireEvent.change(input, { target: { value: "UI review" } });
-		fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
-
-		await waitFor(() => {
-			expect(input).toHaveValue("");
-		});
+		await waitFor(() =>
+			expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+		);
 	});
 });

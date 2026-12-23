@@ -7,6 +7,11 @@ const fr: typeof en = {
 		delete: "Supprimer",
 		deleteConfirmTitle: "Supprimer définitivement ?",
 		deleteConfirmMessage: "Cette action est irréversible.",
+		weakPasswordTitle: "Mot de passe faible",
+		weakPasswordMessage:
+			"Ce mot de passe est faible. Un mot de passe robuste contient au moins 8 caractères dont une minuscule, une majuscule et un symbole spécial — ou est une phrase secrète d'au moins 3 mots. Voulez-vous l'utiliser quand même ?",
+		weakPasswordChange: "En choisir un autre",
+		weakPasswordKeep: "Utiliser quand même",
 		create: "Créer",
 		edit: "Modifier",
 		color: "Couleur",
@@ -14,6 +19,8 @@ const fr: typeof en = {
 		colorOption: "Couleur {{color}}",
 		iconOption: "Icône {{name}}",
 		resizePanel: "Redimensionner le panneau",
+		increase: "Augmenter",
+		decrease: "Diminuer",
 	},
 	nav: {
 		views: "Vues",
@@ -31,6 +38,8 @@ const fr: typeof en = {
 	calendar: {
 		month: "Mois",
 		week: "Semaine",
+		previous: "Précédent",
+		next: "Suivant",
 		noTasks: "Aucune tâche pour ce jour",
 		newTask: "Nouvelle tâche pour ce jour",
 		closeDay: "Fermer le détail du jour",
@@ -69,6 +78,10 @@ const fr: typeof en = {
 		search: "Rechercher…",
 		copyTitle: "Copier le titre",
 		rename: "Modifier le titre",
+		moreTags: "{{count}} tags de plus",
+		checklistProgress: "{{done}} élément(s) coché(s) sur {{total}}",
+		duplicateTo: "Dupliquer vers",
+		currentProject: "actuel",
 	},
 	priority: {
 		label: "Priorité",
@@ -94,6 +107,7 @@ const fr: typeof en = {
 		remove: "Supprimer la date d'échéance",
 	},
 	project: {
+		archive: "Archiver",
 		new: "Nouveau projet",
 		edit: "Modifier le projet",
 		namePlaceholder: "Nom du projet",
@@ -145,6 +159,8 @@ const fr: typeof en = {
 		generic: "Générique",
 		projectConstraint:
 			"Ce tag est utilisé par des tâches dans un projet et ne peut pas être réaffecté.",
+		nameTaken: "Un tag porte déjà ce nom, dans ce projet ou un autre.",
+		saveFailed: "Le tag n'a pas pu être enregistré : {{detail}}",
 	},
 	app: {
 		loading: "Chargement…",
@@ -170,6 +186,7 @@ const fr: typeof en = {
 		overdueTaskBody: "Date d'échéance dépassée",
 	},
 	settings: {
+		tabSecurity: "Sécurité",
 		title: "Paramètres",
 		appearance: "Apparence",
 		language: "Langue",
@@ -240,6 +257,18 @@ const fr: typeof en = {
 		statTotal: "Total",
 	},
 	archive: {
+		projectsSection: "Projets et groupes",
+		projectArchivedOn: "Archivé le {{date}}",
+		taskCount_one: "{{count}} tâche",
+		taskCount_other: "{{count}} tâches",
+		projectCount_one: "{{count}} projet",
+		projectCount_other: "{{count}} projets",
+		restoreItem: "Restaurer {{name}}",
+		restoreProject: "Restaurer le projet",
+		restoreGroup: "Restaurer le groupe",
+		projectBanner: "Ce projet est archivé : il est en lecture seule.",
+		groupBanner:
+			"Le groupe de ce projet est archivé : il est en lecture seule.",
 		empty: "Aucune tâche archivée",
 		archivedOn: "Archivée le {{date}}",
 		noResults: "Aucune tâche ne correspond aux filtres",
@@ -253,6 +282,8 @@ const fr: typeof en = {
 	},
 	data: {
 		title: "Données",
+		exportPlaintextWarning:
+			"Les fichiers exportés ne sont pas chiffrés. Rangez-les en lieu sûr.",
 		exportSection: "Exporter",
 		importSection: "Importer",
 		exportTasksGroup: "Tâches",
@@ -269,14 +300,33 @@ const fr: typeof en = {
 		importSummary: "{{tasks}} tâches, {{projects}} projets, {{tags}} tags",
 		merge: "Fusionner",
 		replace: "Remplacer",
+		mergeExplanation:
+			"Les tâches, projets et tags de la sauvegarde sont ajoutés à vos données actuelles, ici et sur vos autres appareils synchronisés. Les entrées déjà présentes sont écrasées par la version de la sauvegarde.",
+		replaceExplanation:
+			"En plus d'ajouter et d'écraser comme la fusion, tout ce qui ne figure pas dans la sauvegarde est supprimé — y compris sur vos autres appareils synchronisés.",
 		replaceWarning:
-			"Toutes vos données actuelles seront supprimées définitivement.",
+			"Cette action supprimera vos tâches manquantes de la sauvegarde sur tous vos autres appareils. Cela ne peut pas être annulé.",
+		importConfirm: "Importer",
+		importGapsTitle:
+			"Cet appareil ne possède pas tout ce que la sauvegarde référence",
+		importGapsInboxedTasks_one:
+			"{{count}} tâche ira dans l'Inbox — son projet n'est pas sur cet appareil.",
+		importGapsInboxedTasks_other:
+			"{{count}} tâches iront dans l'Inbox — leurs projets ne sont pas sur cet appareil.",
+		importGapsUnscopedTags_one: "{{count}} tag perdra sa portée de projet.",
+		importGapsUnscopedTags_other:
+			"{{count}} tags perdront leur portée de projet.",
+		importGapsDroppedTagLinks_one:
+			"{{count}} association de tag sera abandonnée — ce tag n'est pas sur cet appareil.",
+		importGapsDroppedTagLinks_other:
+			"{{count}} associations de tags seront abandonnées — ces tags ne sont pas sur cet appareil.",
 		exportError: "Échec de l'export",
 		importError: "Fichier invalide ou corrompu",
 		importDescription:
 			"Restaurer depuis un fichier JSON exporté depuis Bunly. Vous pouvez fusionner ou remplacer vos données existantes.",
 	},
 	projectGroup: {
+		archive: "Archiver le groupe",
 		createTitle: "Nouveau groupe",
 		namePlaceholder: "Nom du groupe",
 		create: "Créer",
@@ -286,7 +336,7 @@ const fr: typeof en = {
 		dissolve: "Dissoudre le groupe",
 	},
 	search: {
-		placeholder: "Rechercher tâches, projets, tags…",
+		placeholder: "Rechercher vues, tâches, projets, tags…",
 		tasks: "Tâches",
 		projects: "Projets",
 		tags: "Tags",
@@ -295,12 +345,238 @@ const fr: typeof en = {
 		uncomplete: "Marquer comme active",
 		archive: "Archiver la tâche",
 		completed: "complétée",
+		projectArchived: "archivé",
 		archived: "archivée",
 		navigateHint: "Naviguer",
 		openHint: "Ouvrir",
 		actionsHint: "Actions",
 		back: "Retour",
 		trigger: "Rechercher…",
+	},
+	sync: {
+		title: "Synchronisation",
+		tab: "Synchronisation",
+		intro:
+			"Synchronisez vos tâches entre vos appareils via un serveur de votre choix. Tout est chiffré sur cet appareil avant d'en sortir — le serveur ne voit jamais vos données.",
+		serverUrl: "Adresse du serveur",
+		serverUrlPlaceholder: "https://sync.exemple.com",
+		testConnection: "Tester la connexion",
+		testing: "Test en cours…",
+		serverFound: "{{name}} {{version}} — compatible",
+		urlError: {
+			empty: "Saisissez une adresse de serveur.",
+			malformed: "Cette adresse ne semble pas valide.",
+			insecure:
+				"Une adresse non chiffrée (http://) n'est autorisée que pour localhost, 127.0.0.1 et les noms en .local.",
+		},
+		insecureWarning:
+			"Cette connexion n'est pas chiffrée. Ne le faites que sur un réseau de confiance.",
+		unreachable:
+			"Impossible de joindre ce serveur. Vérifiez l'adresse et votre connexion.",
+		notUsagi: "Cette adresse répond, mais ce n'est pas un serveur usagi.",
+		protocolMismatch:
+			"Ce serveur parle la version {{server}} du protocole, cette application la version {{client}}. Mettez à jour le plus ancien des deux — la synchronisation est désactivée en attendant.",
+		signIn: "Se connecter",
+		signingIn: "Connexion…",
+		createAccount: "Créer un compte",
+		creatingAccount: "Création du compte…",
+		registrationClosed:
+			"Ce serveur n'accepte de nouveaux comptes qu'avec un jeton d'invitation fourni par son propriétaire.",
+		localPasswordReplaced:
+			"Votre mot de passe local sera remplacé par celui du compte : Bunly demandera ensuite le mot de passe du compte au démarrage.",
+		email: "Adresse e-mail",
+		password: "Mot de passe",
+		inviteToken: "Jeton d'invitation",
+		inviteTokenHint:
+			"Facultatif — seulement si le propriétaire du serveur vous en a fourni un.",
+		inviteTokenRequiredHint:
+			"Obligatoire — demandez-en un au propriétaire du serveur.",
+		signInFailed: "Adresse e-mail ou mot de passe incorrect.",
+		registerEmailTaken:
+			"Un compte existe déjà avec cette adresse e-mail sur ce serveur. Connectez-vous plutôt.",
+		registerInviteInvalid:
+			"Ce jeton d'invitation est invalide, déjà utilisé ou expiré. Demandez-en un nouveau au propriétaire du serveur.",
+		registerTooManyAttempts:
+			"Trop de tentatives. Patientez un instant, puis réessayez.",
+		registerFailed: "Impossible de créer le compte. Réessayez.",
+		passwordHint:
+			"Choisissez un mot de passe solide. Il chiffre tout, et il n'est jamais transmis au serveur — personne ne peut le réinitialiser à votre place.",
+		recovery: {
+			title: "Votre clé de récupération",
+			intro:
+				"Ces 24 mots sont le seul moyen de retrouver votre compte si vous oubliez votre mot de passe. Notez-les et conservez-les en lieu sûr. Ils sont affichés une seule fois et ne sont jamais enregistrés.",
+			copy: "Copier",
+			copied: "Copié",
+			continue: "Je les ai notés",
+			confirmTitle: "Confirmez votre clé de récupération",
+			confirmIntro:
+				"Saisissez ces trois mots pour confirmer que vous avez bien noté la clé.",
+			wordLabel: "Mot {{position}}",
+			wrongWords:
+				"Ces mots ne correspondent pas. Vérifiez votre copie et réessayez.",
+			back: "Afficher à nouveau la clé",
+			confirm: "Confirmer",
+		},
+		status: {
+			label: "État",
+			idle: "À jour",
+			syncing: "Synchronisation…",
+			locked: "En pause — déverrouillez pour reprendre",
+			awaitingFirstSync: "En attente de votre réponse",
+			reauthRequired: "Reconnexion nécessaire",
+			protocolMismatch: "Serveur incompatible",
+		},
+		lastSync: "Dernière synchronisation",
+		never: "Jamais",
+		syncNow: "Synchroniser maintenant",
+		account: "Compte",
+		defaultDeviceName: "usagi bureau",
+		devices: {
+			title: "Appareils",
+			thisDevice: "Cet appareil",
+			lastSeen: "Vu {{when}}",
+			never: "Jamais vu",
+			revoke: "Révoquer",
+			revokeShort: "Révoquer",
+			revoking: "Révocation…",
+			revokeConfirmTitle: "Révoquer cet appareil ?",
+			revokeConfirmMessage:
+				"{{name}} sera déconnecté et cessera de se synchroniser. Ses données locales y restent.",
+			revokeFailed: "Impossible de révoquer cet appareil.",
+			loadFailed: "Impossible de charger vos appareils.",
+			empty: "Aucun autre appareil.",
+		},
+		disconnect: "Déconnecter cet appareil",
+		disconnectShort: "Déconnecter",
+		disconnecting: "Déconnexion…",
+		disconnectConfirmTitle: "Se déconnecter de ce serveur ?",
+		disconnectConfirmMessage:
+			"La synchronisation s'arrête et cet appareil oublie le compte. Vos tâches restent sur cet appareil, intactes.",
+		disconnectFailed:
+			"Impossible de déconnecter cet appareil. Rien n'a été modifié — réessayez.",
+		changeServerHint:
+			"Déconnectez-vous d'abord pour utiliser un autre serveur.",
+		reauth: {
+			title: "Session expirée",
+			intro:
+				"La session de cet appareil a expiré, le serveur ne l'accepte plus. Saisissez votre mot de passe pour vous reconnecter — votre compte et votre serveur ne changent pas.",
+			action: "Se reconnecter",
+		},
+		unlock: {
+			title: "Déverrouiller la synchronisation",
+			intro:
+				"Votre mot de passe est nécessaire pour déchiffrer ce que le serveur envoie. Il n'est jamais conservé, il est donc redemandé après chaque redémarrage.",
+			submit: "Déverrouiller",
+			unlocking: "Déverrouillage…",
+			failed: "Mot de passe incorrect.",
+			offline:
+				"Impossible de joindre le serveur, votre clé ne peut donc pas être déchiffrée. Vérifiez votre connexion et réessayez — votre mot de passe est probablement correct.",
+			sessionExpired:
+				"Votre mot de passe est correct — c'est la session de cet appareil qui a expiré et que le serveur a refusée. Fermez cette fenêtre et utilisez « Se reconnecter ».",
+		},
+		banner: {
+			locked: "La synchronisation est en pause — déverrouillez pour reprendre.",
+			reauthRequired: "La synchronisation nécessite une reconnexion.",
+			protocolMismatch:
+				"Synchronisation désactivée : ce serveur n'est pas compatible avec cette version de l'application.",
+			action: "Ouvrir les réglages",
+		},
+		firstSync: {
+			title: "Ce compte contient déjà des données",
+			intro:
+				"Cet appareil contient des tâches, et le compte aussi. Choisissez comment les combiner — la question n'est posée qu'une fois.",
+			merge: "Fusionner les deux",
+			mergeExplanation:
+				"Tout conserver. Ce qui n'existe que d'un côté est gardé, et lorsque les deux ont modifié la même chose, la modification la plus récente l'emporte.",
+			remote: "Garder uniquement les données du compte",
+			remoteExplanation:
+				"Abandonner le contenu de cet appareil et télécharger à la place les données du compte.",
+			remoteWarning:
+				"Les tâches, projets et tags actuellement sur cet appareil seront supprimés. Une sauvegarde est enregistrée sur votre ordinateur au préalable.",
+			local: "Garder uniquement les données de cet appareil",
+			localExplanation:
+				"Remplacer les données du compte par le contenu de cet appareil.",
+			localWarning:
+				"Les tâches, projets et tags du compte seront supprimés du serveur, et de vos autres appareils à leur prochaine synchronisation. Une sauvegarde du compte est enregistrée sur votre ordinateur au préalable.",
+			localAcknowledge:
+				"Je comprends que les données du compte seront supprimées partout",
+			backupSaving: "Enregistrement d'une sauvegarde…",
+			backupFailed:
+				"La sauvegarde n'a pas pu être enregistrée, rien n'a donc été supprimé. Réessayez ou choisissez Fusionner les deux.",
+			applying: "Application…",
+			confirm: "Continuer",
+			failed: "Impossible d'appliquer votre choix. Rien n'a été modifié.",
+		},
+	},
+	vault: {
+		setupTitle: "Protéger vos données",
+		setupIntro:
+			"Bunly chiffre tout ce qu'il enregistre sur cet appareil. Choisissez un mot de passe pour le déverrouiller, ou laissez cet appareil le faire pour vous.",
+		legacyNotice: "Vos données existantes vont désormais être chiffrées.",
+		password: "Mot de passe",
+		confirmPassword: "Confirmer le mot de passe",
+		mismatch: "Les mots de passe ne correspondent pas.",
+		protect: "Protéger par un mot de passe",
+		noPassword: "Continuer sans mot de passe",
+		noPasswordHint:
+			"La clé est conservée dans le trousseau de cet ordinateur. Toute personne utilisant votre session peut ouvrir Bunly, et si l'entrée du trousseau est perdue, vos données le sont aussi.",
+		working: "Chiffrement…",
+		unlockTitle: "Bunly est verrouillé",
+		unlock: "Déverrouiller",
+		unlocking: "Déverrouillage…",
+		wrongSecret: "Cela n'a pas fonctionné. Vérifiez votre saisie et réessayez.",
+		forgot: "Mot de passe oublié ?",
+		recoverTitle: "Déverrouiller avec la clé de récupération",
+		recoverIntro:
+			"Saisissez votre clé de récupération de 24 mots, puis choisissez un nouveau mot de passe.",
+		recoverSyncHint:
+			"La clé de récupération de votre compte de synchronisation fonctionne aussi. Le mot de passe du compte reste inchangé sur le serveur.",
+		recoveryPhrase: "Clé de récupération",
+		newPassword: "Nouveau mot de passe",
+		recover: "Déverrouiller et définir le mot de passe",
+		back: "Retour",
+		keychainDenied:
+			"Bunly n'a pas pu lire sa clé dans le trousseau. Autorisez l'accès, puis réessayez.",
+		keychainWriteDenied:
+			"Bunly n'a pas pu enregistrer sa clé dans le trousseau. Autorisez l'accès, puis réessayez.",
+		retry: "Réessayer",
+		migrationFailed:
+			"Le chiffrement de vos données a échoué. Rien n'est perdu — vos données sont intactes. Réessayez.",
+		brokenTitle: "Vos données ne peuvent pas être ouvertes",
+		brokenKeyMissing:
+			"La clé de cet appareil n'est plus dans le trousseau. Sans elle, les données chiffrées sont illisibles.",
+		brokenVaultMissing:
+			"Le fichier qui déverrouille vos données (vault.json) est introuvable.",
+		brokenCorrupt:
+			"Le fichier qui déverrouille vos données (vault.json) est endommagé.",
+		genericError: "Une erreur est survenue : {{detail}}",
+		securityKeychain:
+			"Pas de mot de passe : le trousseau de cet appareil déverrouille Bunly au démarrage.",
+		securityPassword: "Bunly demande votre mot de passe au démarrage.",
+		securityKeychainSynced:
+			"Pas de mot de passe : le trousseau de cet appareil déverrouille Bunly et la synchronisation au démarrage.",
+		securitySynced:
+			"Votre mot de passe est celui de votre compte de synchronisation. Bunly le demande au démarrage.",
+		noPrompt: "Ne pas demander le mot de passe",
+		noPromptHint:
+			"Le trousseau de cet appareil déverrouille Bunly. Toute personne utilisant votre session peut l'ouvrir. Votre clé de récupération ne fonctionnera plus.",
+		noPromptHintSynced:
+			"Le trousseau de cet appareil déverrouille Bunly et la synchronisation. Toute personne utilisant votre session peut y accéder. La connexion sur un nouvel appareil demande toujours votre mot de passe.",
+		changePassword: "Changer le mot de passe",
+		currentPassword: "Mot de passe actuel",
+		save: "Enregistrer",
+		cancel: "Annuler",
+		saved: "Enregistré.",
+		accountPasswordLater:
+			"Le changement du mot de passe du compte de synchronisation n'est pas encore disponible.",
+		autoLockTitle: "Verrouillage automatique",
+		autoLockHint:
+			"Verrouille Bunly et redemande votre mot de passe après une période d'inactivité.",
+		autoLockNever: "Jamais",
+		autoLockMinutes_one: "{{count}} minute",
+		autoLockMinutes_other: "{{count}} minutes",
+		autoLockNeedsPassword:
+			"Le verrouillage automatique est disponible une fois un mot de passe défini.",
 	},
 };
 

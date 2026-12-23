@@ -13,6 +13,16 @@ interface TaskStore {
 	loadArchivedTasks(repo: TodoRepository): Promise<void>;
 	refreshCounts(repo: TodoRepository): Promise<void>;
 	createTask(repo: TodoRepository, input: CreateTaskInput): Promise<Task>;
+	/**
+	 * Copies a task into `projectId` (null = Inbox), uncompleted. `showInList`
+	 * says whether the list on screen is one the copy belongs to.
+	 */
+	duplicateTask(
+		repo: TodoRepository,
+		task: Task,
+		projectId: string | null,
+		showInList: boolean,
+	): Promise<Task>;
 	updateTask(
 		repo: TodoRepository,
 		id: string,
@@ -23,7 +33,12 @@ interface TaskStore {
 	archiveTask(repo: TodoRepository, id: string): Promise<void>;
 	deleteTask(repo: TodoRepository, id: string): Promise<void>;
 	unarchiveTask(repo: TodoRepository, id: string): Promise<void>;
-	reorderTasks(repo: TodoRepository, orderedIds: string[]): Promise<void>;
+	moveTask(
+		repo: TodoRepository,
+		id: string,
+		prevId: string | null,
+		nextId: string | null,
+	): Promise<void>;
 }
 
 export const useTaskStore = create<TaskStore>((set, get) => ({
@@ -60,6 +75,23 @@ export const useTaskStore = create<TaskStore>((set, get) => ({
 		set((s) => ({ tasks: [task, ...s.tasks] }));
 		get().refreshCounts(repo);
 		return task;
+	},
+
+	async duplicateTask(repo, task, projectId, showInList) {
+		const copy = await repo.createTask({
+			title: task.title,
+			description: task.description,
+			projectId,
+			priority: task.priority,
+			dueDate: task.dueDate,
+			// A project's own tags do not exist in another project.
+			tagIds: task.tags
+				.filter((tag) => tag.projectId === null || tag.projectId === projectId)
+				.map((tag) => tag.id),
+		});
+		if (showInList) set((s) => ({ tasks: [copy, ...s.tasks] }));
+		get().refreshCounts(repo);
+		return copy;
 	},
 
 	async updateTask(repo, id, patch) {
@@ -106,19 +138,21 @@ export const useTaskStore = create<TaskStore>((set, get) => ({
 		});
 	},
 
-	async reorderTasks(repo, orderedIds) {
+	async moveTask(repo, id, prevId, nextId) {
 		const prev = get().tasks;
 		set((s) => {
-			const byId = new Map(s.tasks.map((t) => [t.id, t]));
-			const reordered = orderedIds.flatMap((id, i) => {
-				const t = byId.get(id);
-				return t ? [{ ...t, sortOrder: i }] : [];
-			});
-			const rest = s.tasks.filter((t) => !orderedIds.includes(t.id));
-			return { tasks: [...reordered, ...rest] };
+			const moved = s.tasks.find((t) => t.id === id);
+			if (!moved) return s;
+			const rest = s.tasks.filter((t) => t.id !== id);
+			// prevId anchors the insertion point; nextId is only ever its neighbour
+			// in the same list, so it needs no separate lookup.
+			const insertAt = prevId ? rest.findIndex((t) => t.id === prevId) + 1 : 0;
+			const reordered = [...rest];
+			reordered.splice(insertAt, 0, moved);
+			return { tasks: reordered };
 		});
 		try {
-			await repo.reorderTasks(orderedIds);
+			await repo.moveTask(id, prevId, nextId);
 		} catch (e) {
 			set({ tasks: prev });
 			throw e;

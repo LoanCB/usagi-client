@@ -9,6 +9,7 @@ import {
 	useSensors,
 } from "@dnd-kit/core";
 import {
+	Archive,
 	ArchiveX,
 	Calendar,
 	CalendarDays,
@@ -35,22 +36,20 @@ import {
 	computeReorderedIds,
 	type DropState,
 	groupEndId,
+	neighborsOf,
 	resolveIntraGroupDrop,
 	type SidebarItem,
 } from "@/components/layout/sidebarDnd";
 import { CreateGroupDialog } from "@/components/projects/CreateGroupDialog";
 import { DeleteProjectDialog } from "@/components/projects/DeleteProjectDialog";
+import { NewProjectTagDialog } from "@/components/projects/NewProjectTagDialog";
 import { ProjectForm } from "@/components/projects/ProjectForm";
 import { Button } from "@/components/ui/button";
-import { ColorPicker } from "@/components/ui/ColorPicker";
 import {
 	ContextMenu,
 	ContextMenuContent,
 	ContextMenuItem,
 	ContextMenuSeparator,
-	ContextMenuSub,
-	ContextMenuSubContent,
-	ContextMenuSubTrigger,
 	ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import {
@@ -58,13 +57,8 @@ import {
 	DropdownMenuContent,
 	DropdownMenuItem,
 	DropdownMenuSeparator,
-	DropdownMenuSub,
-	DropdownMenuSubContent,
-	DropdownMenuSubTrigger,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { GroupColorShape } from "@/components/ui/GroupColorShape";
-import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -73,9 +67,9 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { PRESET_COLORS } from "@/lib/colors";
 import { PRESET_ICONS } from "@/lib/icons";
 import { cn, isMac } from "@/lib/utils";
+import { useArchiveStore } from "@/store/archives";
 import { useProjectGroupStore } from "@/store/projectGroups";
 import { useProjectStore } from "@/store/projects";
 import { getRepository } from "@/store/repository";
@@ -85,78 +79,6 @@ import { useTagStore } from "@/store/tags";
 import { useTaskStore } from "@/store/tasks";
 import { useUIStore } from "@/store/ui";
 import type { Project } from "@/types";
-
-interface TagCreationFormProps {
-	readonly projectName: string;
-	readonly tagName: string;
-	readonly tagColor: string;
-	readonly tagInputRef: React.RefObject<HTMLInputElement | null>;
-	readonly onTagNameChange: (name: string) => void;
-	readonly onTagColorChange: (color: string) => void;
-	readonly onSubmit: () => void;
-}
-
-function TagCreationForm({
-	projectName,
-	tagName,
-	tagColor,
-	tagInputRef,
-	onTagNameChange,
-	onTagColorChange,
-	onSubmit,
-}: TagCreationFormProps) {
-	const { t } = useTranslation();
-	return (
-		<div className="flex flex-col gap-2">
-			<p className="text-[10px] uppercase tracking-wider text-muted-foreground">
-				{t("project.newTagFor", { name: projectName })}
-			</p>
-			<Input
-				ref={tagInputRef}
-				autoFocus
-				placeholder={t("tag.namePlaceholder")}
-				value={tagName}
-				onChange={(e) => onTagNameChange(e.target.value)}
-				className="h-7 text-sm text-foreground"
-				onKeyDown={(e) => {
-					e.stopPropagation();
-					if (e.nativeEvent.isComposing) return;
-					if (e.key === "Enter") {
-						e.preventDefault();
-						onSubmit();
-					}
-				}}
-				onClick={(e) => e.stopPropagation()}
-			/>
-			<div role="none" onClick={(e) => e.stopPropagation()}>
-				<ColorPicker
-					colors={PRESET_COLORS}
-					selectedColor={tagColor}
-					onSelect={onTagColorChange}
-				/>
-			</div>
-			{tagName.trim() && (
-				<div className="flex items-center gap-1.5 px-2 py-1 rounded bg-accent/30 w-fit">
-					<GroupColorShape color={tagColor} size={8} className="shrink-0" />
-					<span className="text-xs truncate max-w-[9rem]">
-						{tagName.trim()}
-					</span>
-				</div>
-			)}
-			<Button
-				size="sm"
-				className="w-full"
-				disabled={!tagName.trim()}
-				onClick={(e) => {
-					e.stopPropagation();
-					onSubmit();
-				}}
-			>
-				{t("common.create")}
-			</Button>
-		</div>
-	);
-}
 
 interface NavItemProps {
 	readonly icon: React.ReactNode;
@@ -219,22 +141,30 @@ interface ProjectNavItemProps {
 	readonly itemRef?: (el: HTMLDivElement | null) => void;
 }
 
-// The three overlays (row menu, edit dialog, delete dialog) move together:
-// choosing "edit" or "delete" from the menu must also close the menu. A reducer
+// The overlays (row menu, edit, new tag and delete dialogs) move together:
+// choosing one of them from the menu must also close the menu. A reducer
 // encodes that invariant and collapses each two-setState transition into one
 // dispatch / one render.
-type NavOverlays = { menu: boolean; edit: boolean; delete: boolean };
+type NavOverlays = {
+	menu: boolean;
+	edit: boolean;
+	newTag: boolean;
+	delete: boolean;
+};
 
 type NavOverlayAction =
 	| { type: "setMenu"; value: boolean }
 	| { type: "openEdit" }
 	| { type: "setEdit"; value: boolean }
+	| { type: "openNewTag" }
+	| { type: "setNewTag"; value: boolean }
 	| { type: "openDelete" }
 	| { type: "setDelete"; value: boolean };
 
 const initialNavOverlays: NavOverlays = {
 	menu: false,
 	edit: false,
+	newTag: false,
 	delete: false,
 };
 
@@ -249,6 +179,10 @@ function navOverlayReducer(
 			return { ...state, menu: false, edit: true };
 		case "setEdit":
 			return { ...state, edit: action.value };
+		case "openNewTag":
+			return { ...state, menu: false, newTag: true };
+		case "setNewTag":
+			return { ...state, newTag: action.value };
 		case "openDelete":
 			return { ...state, menu: false, delete: true };
 		case "setDelete":
@@ -275,11 +209,14 @@ function ProjectNavItem({
 		navOverlayReducer,
 		initialNavOverlays,
 	);
-	const { menu: menuOpen, edit: editOpen, delete: deleteOpen } = overlays;
-	const [tagName, setTagName] = useState("");
-	const [tagColor, setTagColor] = useState<string>(PRESET_COLORS[5]);
-	const tagInputRef = useRef<HTMLInputElement>(null);
+	const {
+		menu: menuOpen,
+		edit: editOpen,
+		newTag: newTagOpen,
+		delete: deleteOpen,
+	} = overlays;
 	const { deleteProject } = useProjectStore();
+	const archiveProject = useArchiveStore((s) => s.archiveProject);
 	const { selectedProjectId, setSelectedProject } = useUIStore();
 	const { t } = useTranslation();
 
@@ -377,18 +314,6 @@ function ProjectNavItem({
 		if (selectedProjectId === project.id) setSelectedProject(null);
 	}
 
-	async function handleCreateTag() {
-		if (!tagName.trim()) return;
-		await useTagStore.getState().createTag(getRepository(), {
-			name: tagName.trim(),
-			color: tagColor,
-			projectId: project.id,
-		});
-		setTagName("");
-		setTagColor(PRESET_COLORS[5]);
-		tagInputRef.current?.focus();
-	}
-
 	const iconDef =
 		PRESET_ICONS.find((i) => i.name === project.icon) ?? PRESET_ICONS[0];
 	const ProjectIcon = iconDef.icon;
@@ -450,23 +375,18 @@ function ProjectNavItem({
 										</button>
 									}
 								/>
-								<DropdownMenuSub>
-									<DropdownMenuSubTrigger>
-										<Tag className="h-3.5 w-3.5" />
-										{t("project.newTag")}
-									</DropdownMenuSubTrigger>
-									<DropdownMenuSubContent className="p-3 w-[276px]">
-										<TagCreationForm
-											projectName={project.name}
-											tagName={tagName}
-											tagColor={tagColor}
-											tagInputRef={tagInputRef}
-											onTagNameChange={setTagName}
-											onTagColorChange={setTagColor}
-											onSubmit={handleCreateTag}
-										/>
-									</DropdownMenuSubContent>
-								</DropdownMenuSub>
+								<DropdownMenuItem
+									onClick={() => dispatch({ type: "openNewTag" })}
+								>
+									<Tag className="h-3.5 w-3.5" />
+									{t("project.newTag")}
+								</DropdownMenuItem>
+								<DropdownMenuItem
+									onClick={() => archiveProject(getRepository(), project.id)}
+								>
+									<Archive className="h-4 w-4" />
+									{t("project.archive")}
+								</DropdownMenuItem>
 								<DropdownMenuSeparator />
 								<DropdownMenuItem
 									variant="destructive"
@@ -504,23 +424,16 @@ function ProjectNavItem({
 							<Pencil className="h-3.5 w-3.5" />
 							{t("common.edit")}
 						</ContextMenuItem>
-						<ContextMenuSub>
-							<ContextMenuSubTrigger>
-								<Tag className="h-3.5 w-3.5" />
-								{t("project.newTag")}
-							</ContextMenuSubTrigger>
-							<ContextMenuSubContent className="w-[276px] min-w-0">
-								<TagCreationForm
-									projectName={project.name}
-									tagName={tagName}
-									tagColor={tagColor}
-									tagInputRef={tagInputRef}
-									onTagNameChange={setTagName}
-									onTagColorChange={setTagColor}
-									onSubmit={handleCreateTag}
-								/>
-							</ContextMenuSubContent>
-						</ContextMenuSub>
+						<ContextMenuItem onClick={() => dispatch({ type: "openNewTag" })}>
+							<Tag className="h-3.5 w-3.5" />
+							{t("project.newTag")}
+						</ContextMenuItem>
+						<ContextMenuItem
+							onClick={() => archiveProject(getRepository(), project.id)}
+						>
+							<Archive className="h-3.5 w-3.5" />
+							{t("project.archive")}
+						</ContextMenuItem>
 						<ContextMenuSeparator />
 						<ContextMenuItem
 							variant="destructive"
@@ -537,6 +450,11 @@ function ProjectNavItem({
 				open={editOpen}
 				onOpenChange={(value) => dispatch({ type: "setEdit", value })}
 			/>
+			<NewProjectTagDialog
+				project={project}
+				open={newTagOpen}
+				onOpenChange={(value) => dispatch({ type: "setNewTag", value })}
+			/>
 			<DeleteProjectDialog
 				project={project}
 				open={deleteOpen}
@@ -550,7 +468,7 @@ function ProjectNavItem({
 function useSidebarDnd() {
 	const collapsedGroupIds = useUIStore((s) => s.collapsedGroupIds);
 	const projects = useProjectStore((s) => s.projects);
-	const { reorderProjects, assignToGroup } = useProjectStore();
+	const { moveProject, assignToGroup } = useProjectStore();
 	const groups = useProjectGroupStore((s) => s.groups);
 
 	const sidebarItems = useMemo((): SidebarItem[] => {
@@ -569,26 +487,37 @@ function useSidebarDnd() {
 			}
 		}
 
-		const allTopLevel: Array<{ sortOrder: number; item: SidebarItem }> = [];
+		// `projects` and `groups` arrive in repository order (ORDER BY sort_key), so
+		// every list derived from them is already ordered. Re-sorting on sortOrder
+		// here made every drag a silent no-op once that column stopped being
+		// written: the repository returned the new order and the memo threw it away.
+		const allTopLevel: Array<{ sortKey: string; item: SidebarItem }> = [];
 
 		for (const [gid, gProjects] of projectsByGroup) {
 			const group = groupMap.get(gid);
 			if (!group) continue;
-			const sorted = [...gProjects].sort((a, b) => a.sortOrder - b.sortOrder);
 			allTopLevel.push({
-				sortOrder: group.sortOrder,
-				item: { type: "group", group, projects: sorted, dndId: `group:${gid}` },
+				sortKey: group.sortKey,
+				item: {
+					type: "group",
+					group,
+					projects: gProjects,
+					dndId: `group:${gid}`,
+				},
 			});
 		}
 
 		for (const p of standaloneProjects) {
 			allTopLevel.push({
-				sortOrder: p.sortOrder,
+				sortKey: p.sortKey,
 				item: { type: "project", project: p, dndId: `project:${p.id}` },
 			});
 		}
 
-		allTopLevel.sort((a, b) => a.sortOrder - b.sortOrder);
+		// Groups and standalone projects come from two tables, so the merge needs a
+		// comparable key rather than a position — projects and project_groups share
+		// one fractional key space precisely so this comparison is meaningful.
+		allTopLevel.sort((a, b) => (a.sortKey < b.sortKey ? -1 : 1));
 
 		for (const { item } of allTopLevel) {
 			items.push(item);
@@ -613,7 +542,6 @@ function useSidebarDnd() {
 		itemRectsRef.current = new Map<string, DOMRect>();
 	}
 	const hasFreshRectsRef = useRef(false);
-	const { reorderGroups } = useProjectGroupStore();
 
 	function makeItemRef(dndId: string) {
 		return (el: HTMLDivElement | null) => {
@@ -834,16 +762,21 @@ function useSidebarDnd() {
 
 				if (isTargetInSameGroup || isEndOfSameGroup) {
 					// Intra-group reorder (null beforeProjectId → append at group end)
-					const ids = projects
-						.filter((p) => p.groupId === draggedProject.groupId)
-						.sort((a, b) => a.sortOrder - b.sortOrder)
-						.map((p) => p.id);
+					// projects is already in repository order; sorting it again on the
+					// dead sortOrder column anchored the move between stale neighbours.
+					const ids: string[] = [];
+					for (const p of projects) {
+						if (p.groupId === draggedProject.groupId) ids.push(p.id);
+					}
 					const newOrder = computeReorderedIds(
 						ids,
 						draggedProjectId,
 						beforeProjectId,
 					);
-					if (newOrder) reorderProjects(repo, newOrder);
+					if (newOrder) {
+						const { prevId, nextId } = neighborsOf(newOrder, draggedProjectId);
+						moveProject(repo, draggedProjectId, prevId, nextId);
+					}
 					return;
 				}
 
@@ -854,41 +787,50 @@ function useSidebarDnd() {
 				// (the store reload will place it at the end of standalone projects)
 				if (!isTargetGroupHeader && !isAppendToEnd && beforeId) {
 					// beforeId points to a standalone project → reorder among standalone
-					const ids = projects
-						.filter((p) => !p.groupId && p.id !== draggedProjectId)
-						.sort((a, b) => a.sortOrder - b.sortOrder)
-						.map((p) => p.id);
+					const ids: string[] = [];
+					for (const p of projects) {
+						if (!p.groupId && p.id !== draggedProjectId) ids.push(p.id);
+					}
 					ids.push(draggedProjectId); // append ungrouped project at end temporarily
 					const newOrder = computeReorderedIds(
 						ids,
 						draggedProjectId,
 						beforeProjectId,
 					);
-					if (newOrder) reorderProjects(repo, newOrder);
+					if (newOrder) {
+						const { prevId, nextId } = neighborsOf(newOrder, draggedProjectId);
+						moveProject(repo, draggedProjectId, prevId, nextId);
+					}
 				}
 				return;
 			}
 
-			// Top-level reorder
+			// Top-level reorder. Only projects are draggable here (see the guard at
+			// the top of this function), but a group can sit between two projects in
+			// the top-level list. Projects and groups share one key space, so a group
+			// is a valid anchor: collapsing it to null instead would drop the project
+			// past every group it was meant to land beside.
 			const topLevelIds = topLevel.map((i) => i.dndId);
+			const draggedDndId = `project:${draggedProjectId}`;
 			const reordered = computeReorderedIds(
 				topLevelIds,
-				`project:${draggedProjectId}`,
+				draggedDndId,
 				beforeId,
 			);
 			if (!reordered) return;
 
-			const newGroupOrder: string[] = [];
-			const newProjectOrder: string[] = [];
-			for (const id of reordered) {
-				if (id.startsWith("group:")) {
-					newGroupOrder.push(id.slice(6));
-				} else if (id.startsWith("project:")) {
-					newProjectOrder.push(id.slice(8));
-				}
-			}
-			if (newGroupOrder.length > 0) reorderGroups(repo, newGroupOrder);
-			if (newProjectOrder.length > 0) reorderProjects(repo, newProjectOrder);
+			const rowIdOf = (dndId: string | null) =>
+				dndId === null ? null : dndId.slice(dndId.indexOf(":") + 1);
+			const { prevId: prevDndId, nextId: nextDndId } = neighborsOf(
+				reordered,
+				draggedDndId,
+			);
+			moveProject(
+				repo,
+				draggedProjectId,
+				rowIdOf(prevDndId),
+				rowIdOf(nextDndId),
+			);
 		}
 	}
 
@@ -915,6 +857,7 @@ interface SidebarNavProps {
 	readonly tagsVisible: boolean;
 	readonly calendarVisible: boolean;
 	readonly archivesVisible: boolean;
+	readonly archivesActive: boolean;
 }
 
 function SidebarNav({
@@ -926,6 +869,7 @@ function SidebarNav({
 	tagsVisible,
 	calendarVisible,
 	archivesVisible,
+	archivesActive,
 }: SidebarNavProps) {
 	const { t } = useTranslation();
 	return (
@@ -973,7 +917,7 @@ function SidebarNav({
 				<NavItem
 					icon={<ArchiveX className="h-4 w-4" />}
 					label={t("nav.archives")}
-					active={selectedProjectId === "archives"}
+					active={archivesActive}
 					collapsed={collapsed}
 					onClick={() => setSelectedProject("archives")}
 				/>
@@ -989,6 +933,8 @@ export function Sidebar() {
 		setSidebarCollapsed,
 		selectedProjectId,
 		setSelectedProject,
+		settingsOpen,
+		setSettingsOpen,
 	} = useUIStore();
 	const projects = useProjectStore((s) => s.projects);
 	const allCount = useTaskStore((s) => s.allCount);
@@ -998,6 +944,10 @@ export function Sidebar() {
 	const tagsVisible = useSettingsStore((s) => s.tagsVisible);
 	const searchTriggerVisible = useSettingsStore((s) => s.searchTriggerVisible);
 	const openSearch = useSearchStore((s) => s.open);
+	// An archived project is read from Archives, and has no row of its own here.
+	const viewingArchivedProject = useArchiveStore((s) =>
+		s.projects.some((p) => p.id === selectedProjectId),
+	);
 
 	const {
 		sidebarItems,
@@ -1012,21 +962,26 @@ export function Sidebar() {
 		handleDragEnd,
 	} = useSidebarDnd();
 
-	useEffect(() => {
-		if (
-			(selectedProjectId === "calendar" && !calendarVisible) ||
-			(selectedProjectId === "archives" && !archivesVisible) ||
-			(selectedProjectId === "tags" && !tagsVisible)
-		) {
-			setSelectedProject(undefined);
-		}
-	}, [
-		selectedProjectId,
-		calendarVisible,
-		archivesVisible,
-		tagsVisible,
-		setSelectedProject,
-	]);
+	// Only the moment a view gets hidden sends its reader away: a hidden view
+	// stays reachable from the global search.
+	useEffect(
+		() =>
+			useSettingsStore.subscribe((settings, prev) => {
+				const selected = useUIStore.getState().selectedProjectId;
+				if (
+					(selected === "calendar" &&
+						prev.calendarVisible &&
+						!settings.calendarVisible) ||
+					(selected === "archives" &&
+						prev.archivesVisible &&
+						!settings.archivesVisible) ||
+					(selected === "tags" && prev.tagsVisible && !settings.tagsVisible)
+				) {
+					setSelectedProject(undefined);
+				}
+			}),
+		[setSelectedProject],
+	);
 
 	return (
 		<div
@@ -1106,7 +1061,7 @@ export function Sidebar() {
 				</div>
 			)}
 
-			<ScrollArea className="flex-1 px-2">
+			<ScrollArea className="flex-1 min-h-0 px-2">
 				<SidebarNav
 					collapsed={sidebarCollapsed}
 					selectedProjectId={selectedProjectId}
@@ -1116,6 +1071,9 @@ export function Sidebar() {
 					tagsVisible={tagsVisible}
 					calendarVisible={calendarVisible}
 					archivesVisible={archivesVisible}
+					archivesActive={
+						selectedProjectId === "archives" || viewingArchivedProject
+					}
 				/>
 
 				<Separator className="my-2 bg-sidebar-border" />
@@ -1246,7 +1204,7 @@ export function Sidebar() {
 			</ScrollArea>
 
 			<div className="border-t border-sidebar-border px-2 py-2 shrink-0">
-				<SettingsDialog>
+				<SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen}>
 					<button
 						type="button"
 						aria-label={t("settings.title")}

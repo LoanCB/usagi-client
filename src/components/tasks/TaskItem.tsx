@@ -5,8 +5,10 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu";
+import { checklistProgress } from "@/lib/checklist";
 import { PRESET_ICONS } from "@/lib/icons";
 import { cn } from "@/lib/utils";
+import { useProjectStore } from "@/store/projects";
 import { getRepository } from "@/store/repository";
 import { useSettingsStore } from "@/store/settings";
 import { useTagStore } from "@/store/tags";
@@ -23,12 +25,24 @@ interface TaskItemProps {
 	readonly task: Task;
 	readonly project?: Project;
 	readonly onDeleteRequest: (id: string) => void;
+	readonly readOnly?: boolean;
 }
 
-export function TaskItem({ task, project, onDeleteRequest }: TaskItemProps) {
-	const { completeTask, uncompleteTask, archiveTask, updateTask } =
-		useTaskStore();
-	const { selectedTaskId, setSelectedTask } = useUIStore();
+export function TaskItem({
+	task,
+	project,
+	onDeleteRequest,
+	readOnly = false,
+}: TaskItemProps) {
+	const {
+		completeTask,
+		uncompleteTask,
+		archiveTask,
+		updateTask,
+		duplicateTask,
+	} = useTaskStore();
+	const { selectedTaskId, setSelectedTask, selectedProjectId } = useUIStore();
+	const projects = useProjectStore((s) => s.projects);
 	const { tags } = useTagStore();
 	const { t } = useTranslation();
 	const colorblindMode = useSettingsStore((s) => s.colorblindMode);
@@ -51,7 +65,7 @@ export function TaskItem({ task, project, onDeleteRequest }: TaskItemProps) {
 		transform,
 		transition,
 		isDragging,
-	} = useSortable({ id: task.id });
+	} = useSortable({ id: task.id, disabled: readOnly });
 
 	const priorityTint = priorityColor(task.priority);
 	const style = {
@@ -88,6 +102,16 @@ export function TaskItem({ task, project, onDeleteRequest }: TaskItemProps) {
 		await updateTask(getRepository(), task.id, { title });
 	}
 
+	async function handleDuplicate(projectId: string | null) {
+		// Views that list every project, or the target project itself.
+		const showInList =
+			selectedProjectId === undefined ||
+			selectedProjectId === "today" ||
+			selectedProjectId === "calendar" ||
+			selectedProjectId === projectId;
+		await duplicateTask(getRepository(), task, projectId, showInList);
+	}
+
 	async function handleTagToggle(tagId: string, checked: boolean) {
 		const currentIds = task.tags.map((tag) => tag.id);
 		const newIds = checked
@@ -110,20 +134,25 @@ export function TaskItem({ task, project, onDeleteRequest }: TaskItemProps) {
 				)}
 			>
 				{/* Drag handle — always present, revealed on hover */}
-				<button
-					type="button"
-					{...attributes}
-					{...listeners}
-					className="w-[15px] shrink-0 cursor-grab active:cursor-grabbing text-muted-foreground opacity-0 group-hover:opacity-50 transition-opacity touch-none"
-					aria-label={t("task.reorder")}
-					tabIndex={0}
-				>
-					<GripVertical className="h-4 w-4" />
-				</button>
+				{readOnly ? (
+					<span className="w-[15px] shrink-0" />
+				) : (
+					<button
+						type="button"
+						{...attributes}
+						{...listeners}
+						className="w-[15px] shrink-0 cursor-grab active:cursor-grabbing text-muted-foreground opacity-0 group-hover:opacity-50 transition-opacity touch-none"
+						aria-label={t("task.reorder")}
+						tabIndex={0}
+					>
+						<GripVertical className="h-4 w-4" />
+					</button>
+				)}
 
 				<Checkbox
 					checked={!!task.completedAt}
 					onCheckedChange={handleChecked}
+					disabled={readOnly}
 					className="shrink-0"
 				/>
 
@@ -148,7 +177,7 @@ export function TaskItem({ task, project, onDeleteRequest }: TaskItemProps) {
 					completed={!!task.completedAt}
 					isEditing={isEditing}
 					onSelect={() => setSelectedTask(task.id)}
-					onStartEdit={() => setIsEditing(true)}
+					onStartEdit={() => setIsEditing(!readOnly)}
 					onStopEdit={() => setIsEditing(false)}
 					onRename={handleRename}
 				/>
@@ -156,18 +185,24 @@ export function TaskItem({ task, project, onDeleteRequest }: TaskItemProps) {
 				<TaskMeta
 					dueDate={task.dueDate}
 					tags={task.tags}
+					checklist={checklistProgress(task.description)}
 					colorblindMode={colorblindMode}
 				/>
 			</ContextMenuTrigger>
-			<TaskContextMenu
-				taskTagIds={task.tags.map((tag) => tag.id)}
-				visibleTags={visibleTags}
-				onCopyTitle={handleCopyTitle}
-				onEditTitle={() => setIsEditing(true)}
-				onArchive={handleArchive}
-				onDelete={() => onDeleteRequest(task.id)}
-				onTagToggle={handleTagToggle}
-			/>
+			{!readOnly && (
+				<TaskContextMenu
+					taskTagIds={task.tags.map((tag) => tag.id)}
+					visibleTags={visibleTags}
+					onCopyTitle={handleCopyTitle}
+					onEditTitle={() => setIsEditing(true)}
+					onArchive={handleArchive}
+					onDelete={() => onDeleteRequest(task.id)}
+					onTagToggle={handleTagToggle}
+					projects={projects}
+					currentProjectId={task.projectId}
+					onDuplicate={handleDuplicate}
+				/>
+			)}
 		</ContextMenu>
 	);
 }

@@ -1,0 +1,9 @@
+# Test files hold made-up passwords and keys (password-strength cases, IPC
+# argument checks) that the generic password detector reports as secrets.
+# Rust tests live inline in src-tauri/src and stay scanned.
+version: 2
+secret:
+  ignored_paths:
+    - "**/*.test.ts"
+    - "**/*.test.tsx"
+    - "tests/e2e/**"

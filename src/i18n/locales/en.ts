@@ -5,6 +5,11 @@ const en = {
 		delete: "Delete",
 		deleteConfirmTitle: "Delete permanently?",
 		deleteConfirmMessage: "This action is permanent and cannot be undone.",
+		weakPasswordTitle: "Weak password",
+		weakPasswordMessage:
+			"This password is weak. A strong password has at least 8 characters with a lowercase letter, an uppercase letter and a special symbol — or is a passphrase of at least 3 words. Do you want to use it anyway?",
+		weakPasswordChange: "Choose another",
+		weakPasswordKeep: "Use anyway",
 		create: "Create",
 		edit: "Edit",
 		color: "Color",
@@ -12,6 +17,8 @@ const en = {
 		colorOption: "Color {{color}}",
 		iconOption: "Icon {{name}}",
 		resizePanel: "Resize panel",
+		increase: "Increase",
+		decrease: "Decrease",
 	},
 	nav: {
 		views: "Views",
@@ -29,6 +36,8 @@ const en = {
 	calendar: {
 		month: "Month",
 		week: "Week",
+		previous: "Previous",
+		next: "Next",
 		noTasks: "No tasks for this day",
 		newTask: "New task for this day",
 		closeDay: "Close day detail",
@@ -67,6 +76,10 @@ const en = {
 		search: "Search…",
 		copyTitle: "Copy title",
 		rename: "Rename",
+		moreTags: "{{count}} more tags",
+		checklistProgress: "{{done}} of {{total}} items checked",
+		duplicateTo: "Duplicate to",
+		currentProject: "current",
 	},
 	priority: {
 		label: "Priority",
@@ -92,6 +105,7 @@ const en = {
 		remove: "Remove due date",
 	},
 	project: {
+		archive: "Archive",
 		new: "New project",
 		edit: "Edit project",
 		namePlaceholder: "Project name",
@@ -143,6 +157,9 @@ const en = {
 		generic: "Generic",
 		projectConstraint:
 			"This tag is used by tasks in a project and cannot be reassigned.",
+		nameTaken:
+			"A tag with this name already exists, in this or another project.",
+		saveFailed: "The tag could not be saved: {{detail}}",
 	},
 	app: {
 		loading: "Loading…",
@@ -168,6 +185,7 @@ const en = {
 		overdueTaskBody: "Due date has passed",
 	},
 	settings: {
+		tabSecurity: "Security",
 		title: "Settings",
 		appearance: "Appearance",
 		language: "Language",
@@ -238,6 +256,17 @@ const en = {
 		statTotal: "Total",
 	},
 	archive: {
+		projectsSection: "Projects and groups",
+		projectArchivedOn: "Archived on {{date}}",
+		taskCount_one: "{{count}} task",
+		taskCount_other: "{{count}} tasks",
+		projectCount_one: "{{count}} project",
+		projectCount_other: "{{count}} projects",
+		restoreItem: "Restore {{name}}",
+		restoreProject: "Restore project",
+		restoreGroup: "Restore group",
+		projectBanner: "This project is archived, so it is read-only.",
+		groupBanner: "This project's group is archived, so it is read-only.",
 		empty: "No archived tasks",
 		archivedOn: "Archived on {{date}}",
 		noResults: "No tasks match your filters",
@@ -251,6 +280,8 @@ const en = {
 	},
 	data: {
 		title: "Data",
+		exportPlaintextWarning:
+			"Exported files are not encrypted. Keep them somewhere safe.",
 		exportSection: "Export",
 		importSection: "Import",
 		exportTasksGroup: "Tasks",
@@ -267,13 +298,31 @@ const en = {
 		importSummary: "{{tasks}} tasks, {{projects}} projects, {{tags}} tags",
 		merge: "Merge",
 		replace: "Replace",
-		replaceWarning: "All your current data will be permanently deleted.",
+		mergeExplanation:
+			"Tasks, projects and tags from the backup are added to your current data, here and on your other synced devices. Entries that already exist are overwritten with the backup's version.",
+		replaceExplanation:
+			"On top of adding and overwriting like merge does, anything missing from the backup is deleted — including on your other synced devices.",
+		replaceWarning:
+			"This will delete tasks missing from the backup on all your other devices. This cannot be undone.",
+		importConfirm: "Import",
+		importGapsTitle: "This device is missing some of what the backup refers to",
+		importGapsInboxedTasks_one:
+			"{{count}} task goes to the Inbox — its project is not on this device.",
+		importGapsInboxedTasks_other:
+			"{{count}} tasks go to the Inbox — their projects are not on this device.",
+		importGapsUnscopedTags_one: "{{count}} tag loses its project scope.",
+		importGapsUnscopedTags_other: "{{count}} tags lose their project scope.",
+		importGapsDroppedTagLinks_one:
+			"{{count}} tag assignment is dropped — that tag is not on this device.",
+		importGapsDroppedTagLinks_other:
+			"{{count}} tag assignments are dropped — those tags are not on this device.",
 		exportError: "Export failed",
 		importError: "Invalid or corrupted file",
 		importDescription:
 			"Restore from a previously exported JSON file. You will choose to merge or replace your existing data.",
 	},
 	projectGroup: {
+		archive: "Archive group",
 		createTitle: "New group",
 		namePlaceholder: "Group name",
 		create: "Create",
@@ -283,7 +332,7 @@ const en = {
 		dissolve: "Dissolve group",
 	},
 	search: {
-		placeholder: "Search tasks, projects, tags…",
+		placeholder: "Search views, tasks, projects, tags…",
 		tasks: "Tasks",
 		projects: "Projects",
 		tags: "Tags",
@@ -292,12 +341,231 @@ const en = {
 		uncomplete: "Mark as active",
 		archive: "Archive task",
 		completed: "completed",
+		projectArchived: "archived",
 		archived: "archived",
 		navigateHint: "Navigate",
 		openHint: "Open",
 		actionsHint: "Actions",
 		back: "Back",
 		trigger: "Search…",
+	},
+	sync: {
+		title: "Sync",
+		tab: "Sync",
+		intro:
+			"Sync your tasks across devices through a server you choose. Everything is encrypted on this device before it leaves it — the server never sees your data.",
+		serverUrl: "Server address",
+		serverUrlPlaceholder: "https://sync.example.com",
+		testConnection: "Test connection",
+		testing: "Testing…",
+		serverFound: "{{name}} {{version}} — compatible",
+		urlError: {
+			empty: "Enter a server address.",
+			malformed: "This does not look like a valid address.",
+			insecure:
+				"An unencrypted address (http://) is only allowed for localhost, 127.0.0.1 and .local names.",
+		},
+		insecureWarning:
+			"This connection is not encrypted. Only do this on a network you trust.",
+		unreachable:
+			"Could not reach this server. Check the address and your connection.",
+		notUsagi: "This address answered, but it is not a usagi server.",
+		protocolMismatch:
+			"This server speaks protocol version {{server}}, this app speaks {{client}}. Update whichever is older — sync is disabled until they match.",
+		signIn: "Sign in",
+		signingIn: "Signing in…",
+		createAccount: "Create account",
+		creatingAccount: "Creating account…",
+		registrationClosed:
+			"New accounts on this server need an invite token from its owner.",
+		localPasswordReplaced:
+			"Your local password will be replaced by your account's: Bunly will then ask for the account password at startup.",
+		email: "Email",
+		password: "Password",
+		inviteToken: "Invite token",
+		inviteTokenHint: "Optional — only if the server owner gave you one.",
+		inviteTokenRequiredHint: "Required — ask the server owner for one.",
+		signInFailed: "Wrong email or password.",
+		registerEmailTaken:
+			"An account already exists with this email on this server. Sign in instead.",
+		registerInviteInvalid:
+			"This invite token is invalid, already used or expired. Ask the server owner for a new one.",
+		registerTooManyAttempts:
+			"Too many attempts. Wait a moment, then try again.",
+		registerFailed: "Could not create the account. Try again.",
+		passwordHint:
+			"Choose a strong password. It encrypts everything, and it is never sent to the server — nobody can reset it for you.",
+		recovery: {
+			title: "Your recovery key",
+			intro:
+				"These 24 words are the only way back into your account if you forget your password. Write them down and keep them somewhere safe. They are shown once and never stored.",
+			copy: "Copy",
+			copied: "Copied",
+			continue: "I have written them down",
+			confirmTitle: "Confirm your recovery key",
+			confirmIntro: "Type these three words to confirm you saved the key.",
+			wordLabel: "Word {{position}}",
+			wrongWords: "Those words do not match. Check your copy and try again.",
+			back: "Show the key again",
+			confirm: "Confirm",
+		},
+		status: {
+			label: "Status",
+			idle: "Up to date",
+			syncing: "Syncing…",
+			locked: "Paused — unlock to resume",
+			awaitingFirstSync: "Waiting for your answer",
+			reauthRequired: "Sign in again",
+			protocolMismatch: "Server incompatible",
+		},
+		lastSync: "Last sync",
+		never: "Never",
+		syncNow: "Sync now",
+		account: "Account",
+		defaultDeviceName: "usagi desktop",
+		devices: {
+			title: "Devices",
+			thisDevice: "This device",
+			lastSeen: "Last seen {{when}}",
+			never: "Never seen",
+			revoke: "Revoke",
+			revokeShort: "Revoke",
+			revoking: "Revoking…",
+			revokeConfirmTitle: "Revoke this device?",
+			revokeConfirmMessage:
+				"{{name}} will be signed out and will stop syncing. Its local data stays on it.",
+			revokeFailed: "Could not revoke this device.",
+			loadFailed: "Could not load your devices.",
+			empty: "No other device.",
+		},
+		disconnect: "Disconnect this device",
+		disconnectShort: "Disconnect",
+		disconnecting: "Disconnecting…",
+		disconnectConfirmTitle: "Disconnect from this server?",
+		disconnectConfirmMessage:
+			"Sync stops and this device forgets the account. Your tasks stay on this device, untouched.",
+		disconnectFailed:
+			"Could not disconnect this device. Nothing was changed — try again.",
+		changeServerHint: "Disconnect first to use a different server.",
+		reauth: {
+			title: "Session expired",
+			intro:
+				"This device's session has expired, so the server no longer accepts it. Enter your password to sign in again — your account and server do not change.",
+			action: "Sign in again",
+		},
+		unlock: {
+			title: "Unlock sync",
+			intro:
+				"Your password is needed to decrypt what the server sends. It is never stored, so it is asked again after each restart.",
+			submit: "Unlock",
+			unlocking: "Unlocking…",
+			failed: "Wrong password.",
+			offline:
+				"Can't reach the server, so your key can't be unwrapped. Check your connection and try again — your password is probably fine.",
+			sessionExpired:
+				"Your password is fine — this device's session expired, so the server refused it. Close this and use “Sign in again”.",
+		},
+		banner: {
+			locked: "Sync is paused — unlock to resume.",
+			reauthRequired: "Sync needs you to sign in again.",
+			protocolMismatch:
+				"Sync is disabled: this server is not compatible with this app version.",
+			action: "Open settings",
+		},
+		firstSync: {
+			title: "This account already has data",
+			intro:
+				"This device has tasks, and so does the account. Choose how to combine them — this is asked once.",
+			merge: "Merge both",
+			mergeExplanation:
+				"Keep both. Anything present on only one side is kept, and where both changed the same thing, the most recent edit wins.",
+			remote: "Keep only the account's data",
+			remoteExplanation:
+				"Discard what is on this device and download the account's data instead.",
+			remoteWarning:
+				"The tasks, projects and tags currently on this device will be deleted. A backup is saved to your computer first.",
+			local: "Keep only this device's data",
+			localExplanation:
+				"Replace the account's data with what is on this device.",
+			localWarning:
+				"The account's tasks, projects and tags will be deleted from the server, and from your other devices at their next sync. A backup of the account is saved to your computer first.",
+			localAcknowledge:
+				"I understand the account's data will be deleted everywhere",
+			backupSaving: "Saving a backup…",
+			backupFailed:
+				"The backup could not be saved, so nothing was deleted. Try again or choose Merge both.",
+			applying: "Applying…",
+			confirm: "Continue",
+			failed: "Could not apply your choice. Nothing was changed.",
+		},
+	},
+	vault: {
+		setupTitle: "Protect your data",
+		setupIntro:
+			"Bunly encrypts everything it stores on this device. Choose a password to unlock it, or let this device unlock it for you.",
+		legacyNotice: "Your existing data will now be encrypted.",
+		password: "Password",
+		confirmPassword: "Confirm password",
+		mismatch: "The passwords do not match.",
+		protect: "Protect with a password",
+		noPassword: "Continue without a password",
+		noPasswordHint:
+			"The key is kept in this computer's keychain. Anyone using your session can open Bunly, and if the keychain entry is lost, so is your data.",
+		working: "Encrypting…",
+		unlockTitle: "Bunly is locked",
+		unlock: "Unlock",
+		unlocking: "Unlocking…",
+		wrongSecret: "That did not work. Check what you typed and try again.",
+		forgot: "Forgot your password?",
+		recoverTitle: "Unlock with your recovery key",
+		recoverIntro:
+			"Enter your 24-word recovery key, then choose a new password.",
+		recoverSyncHint:
+			"Your sync account's recovery key works too. Your account password stays the same on the server.",
+		recoveryPhrase: "Recovery key",
+		newPassword: "New password",
+		recover: "Unlock and set password",
+		back: "Back",
+		keychainDenied:
+			"Bunly could not read its key from the keychain. Allow access, then try again.",
+		keychainWriteDenied:
+			"Bunly could not save its key in the keychain. Allow access, then try again.",
+		retry: "Try again",
+		migrationFailed:
+			"Encrypting your data failed. Nothing was lost — your data is untouched. Try again.",
+		brokenTitle: "Your data cannot be opened",
+		brokenKeyMissing:
+			"This device's key is no longer in the keychain. Without it the encrypted data cannot be read.",
+		brokenVaultMissing:
+			"The file that unlocks your data (vault.json) is missing.",
+		brokenCorrupt: "The file that unlocks your data (vault.json) is damaged.",
+		genericError: "Something went wrong: {{detail}}",
+		securityKeychain:
+			"No password: this device's keychain unlocks Bunly at startup.",
+		securityPassword: "Bunly asks for your password at startup.",
+		securityKeychainSynced:
+			"No password: this device's keychain unlocks Bunly and sync at startup.",
+		securitySynced:
+			"Your password is your sync account's. Bunly asks for it at startup.",
+		noPrompt: "Don't ask for the password",
+		noPromptHint:
+			"This device's keychain unlocks Bunly. Anyone using your session can open it. Your recovery key stops working.",
+		noPromptHintSynced:
+			"This device's keychain unlocks Bunly and sync. Anyone using your session can open them. Signing in on a new device still needs your password.",
+		changePassword: "Change password",
+		currentPassword: "Current password",
+		save: "Save",
+		cancel: "Cancel",
+		saved: "Saved.",
+		accountPasswordLater:
+			"Changing your sync account's password is not available yet.",
+		autoLockTitle: "Auto-lock",
+		autoLockHint:
+			"Lock Bunly and ask for your password after a period of inactivity.",
+		autoLockNever: "Never",
+		autoLockMinutes_one: "{{count}} minute",
+		autoLockMinutes_other: "{{count}} minutes",
+		autoLockNeedsPassword: "Auto-lock is available once you set a password.",
 	},
 };
 

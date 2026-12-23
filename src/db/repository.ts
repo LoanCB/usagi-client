@@ -10,6 +10,7 @@ import type {
 	Task,
 	TaskFilters,
 } from "@/types";
+import type { ImportGaps } from "./import-resolution";
 
 export interface TodoRepository {
 	// Tasks
@@ -26,9 +27,20 @@ export interface TodoRepository {
 	archiveTask(id: string): Promise<void>;
 	deleteTask(id: string): Promise<void>;
 	unarchiveTask(id: string): Promise<void>;
-	getArchivedTasks(): Promise<Task[]>;
-	reorderTasks(orderedIds: string[]): Promise<void>;
+	getArchivedTasks(
+		filters?: Pick<TaskFilters, "archivedProjects">,
+	): Promise<Task[]>;
+	moveTask(
+		id: string,
+		prevId: string | null,
+		nextId: string | null,
+	): Promise<void>;
 	bulkImport(data: ExportData, strategy: "merge" | "replace"): Promise<void>;
+	/** What bulkImport would have to change to fit this device. Writes nothing. */
+	previewImport(
+		data: ExportData,
+		strategy: "merge" | "replace",
+	): Promise<ImportGaps>;
 
 	// Projects
 	getProjects(): Promise<Project[]>;
@@ -38,6 +50,10 @@ export interface TodoRepository {
 		patch: Partial<CreateProjectInput>,
 	): Promise<Project>;
 	deleteProject(id: string): Promise<void>;
+	/** Projects archived directly or through their group. */
+	getArchivedProjects(): Promise<Project[]>;
+	archiveProject(id: string): Promise<void>;
+	unarchiveProject(id: string): Promise<void>;
 
 	// Project Groups
 	getProjectGroups(): Promise<ProjectGroup[]>;
@@ -47,8 +63,19 @@ export interface TodoRepository {
 		patch: Partial<Pick<ProjectGroup, "name" | "color">>,
 	): Promise<ProjectGroup>;
 	deleteProjectGroup(id: string): Promise<void>;
-	reorderProjects(orderedIds: string[]): Promise<void>;
-	reorderProjectGroups(orderedIds: string[]): Promise<void>;
+	getArchivedProjectGroups(): Promise<ProjectGroup[]>;
+	archiveProjectGroup(id: string): Promise<void>;
+	unarchiveProjectGroup(id: string): Promise<void>;
+	moveProject(
+		id: string,
+		prevId: string | null,
+		nextId: string | null,
+	): Promise<void>;
+	moveProjectGroup(
+		id: string,
+		prevId: string | null,
+		nextId: string | null,
+	): Promise<void>;
 	assignProjectToGroup(
 		projectId: string,
 		groupId: string | null,

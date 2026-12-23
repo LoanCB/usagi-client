@@ -155,7 +155,7 @@ diffère. Le client la reconstruit à partir du champ `tags` après chaque merge
 ```
 password + email
       │
-      ├─ Argon2id ──▶ masterKey ─┬─ Argon2id ──▶ authVerifier ──▶ serveur
+      ├─ Argon2id ──▶ masterKey ─┬─ HKDF ──────▶ authVerifier ──▶ serveur
       │                          │                (le serveur en stocke un hash)
       │                          └─ HKDF ──────▶ KEK   (ne sort jamais de l'appareil)
       │
@@ -166,6 +166,41 @@ X25519 keypair              ──privée chiffrée par DEK─▶ wrapped_privat
 ```
 
 Le mot de passe ne quitte jamais l'appareil.
+
+> **Correction (2026-08-21, avant le plan 3).** Le schéma faisait dériver
+> `authVerifier` par un **second passage Argon2id**. Remplacé par HKDF-SHA256, avec
+> une chaîne d'information distincte de celle de la KEK.
+>
+> Le rôle du second passage est uniquement d'empêcher le serveur de remonter à la
+> clé de chiffrement à partir de ce qu'il reçoit. HKDF le garantit déjà : il n'est
+> pas inversible, et `masterKey` porte déjà 256 bits d'entropie — l'étirer une
+> seconde fois n'ajoute rien contre un attaquant qui ne devine pas le mot de passe.
+> En revanche, le coût est réel : deux passages Argon2id, c'est 128 Mio et environ
+> deux secondes à chaque connexion et à chaque changement de mot de passe, sur un
+> téléphone comme sur un poste.
+>
+> Les deux dérivations doivent utiliser des chaînes `info` distinctes, sans quoi
+> `authVerifier` et la KEK seraient identiques — et le serveur détiendrait alors la
+> clé d'enveloppement.
+
+> **Correction (2026-08-21, revue finale du plan 3) — l'entrée d'Argon2id.** Le schéma
+> ci-dessus montre `password + email`. L'implémentation ne touche **jamais** l'email :
+> elle passe le mot de passe en message et l'`authSalt` du compte en sel.
+>
+> ```
+> masterKey = Argon2id(password, salt = authSalt, m=64 MiB, t=3, p=4, out=32)
+> ```
+>
+> C'est cryptographiquement **plus fort** — un sel aléatoire de 128 bits par compte
+> domine largement un email, qui est deviné plutôt que tiré — mais le schéma est faux, et
+> un second client écrit à partir de lui dériverait une master key différente et
+> n'ouvrirait aucun coffre. C'est la forme ci-dessus qui fait foi.
+>
+> **Le sel passé à Argon2id est constitué des 32 caractères hexadécimaux ASCII,
+> pas des 16 octets décodés.** Ce point est contraignant et invisible : un futur client
+> JS ou mobile qui décoderait l'hexadécimal avant d'appeler Argon2id obtiendrait
+> silencieusement une autre master key, sans aucune erreur avant l'échec du
+> déballage de la DEK.
 
 L'indirection DEK/KEK est ce qui rend le système utilisable :
 
@@ -180,6 +215,38 @@ La clé de récupération (24 mots) enveloppe une **seconde copie de la même DE
 Paramètres Argon2id : `m=64 MiB, t=3, p=4` (à figer dans `kdf_params` côté serveur pour
 permettre une évolution ultérieure sans casser les comptes existants).
 
+**Relever les paramètres Argon2id ouvre une fenêtre d'énumération.** Les paramètres sont
+stockés par compte, précisément pour qu'un relèvement du défaut ne casse pas les comptes
+existants — leur vérificateur a été dérivé sous les anciens paramètres. Mais `prelogin`
+renvoie les paramètres *réels* d'un compte connu et le *défaut courant* pour un email
+inconnu : dès que les deux divergent, des paramètres non-défaut prouvent l'existence du
+compte.
+
+> **Correction (2026-08-21).** Une version antérieure de ce paragraphe affirmait que la
+> fuite « n'est pas corrigeable ». **C'est faux, et la nuance compte.** Ce qui est
+> impossible, c'est la *migration transparente* : le client ne peut pas dériver son
+> vérificateur sans les vrais paramètres de son compte. L'*oracle*, lui, se corrige.
+>
+> Il n'existe que parce que la voie leurre renvoie une **constante** là où la voie réelle
+> renvoie une **distribution**. Faire échantillonner le leurre dans la même distribution —
+> en indexant `HMAC(PRELOGIN_SALT_SECRET, email)`, déjà présent, sur les jeux de paramètres
+> réellement déployés — tue l'inférence « paramètres non-défaut ⇒ compte réel ». Variante
+> la plus simple le jour d'un relèvement : continuer à servir l'**ancien** défaut comme
+> leurre jusqu'à la fin de la migration, ce qui fait ressembler la majorité non migrée à
+> des leurres.
+
+Tout relèvement du défaut doit s'accompagner d'une **re-dérivation paresseuse à la
+connexion suivante** : le client recalcule son vérificateur et appelle `PUT /v1/keys` en
+transmettant les nouveaux `kdfParams`. Tant que la migration n'est pas achevée, adapter le
+leurre comme ci-dessus.
+
+**Format du sel — contrainte contraignante.** `authSalt` est **exactement 32 caractères
+hexadécimaux minuscules** (16 octets, la taille recommandée par la RFC 9106). Ce n'est pas
+un détail d'encodage : `prelogin` renvoie un sel leurre pour les emails inconnus, et si les
+vrais sels pouvaient avoir une autre forme, comparer les deux suffirait à savoir quels
+comptes existent. Le serveur valide ce format à l'inscription et au changement de mot de
+passe ; le client doit l'émettre tel quel.
+
 ### 2.2 Chiffrement des enregistrements
 
 XChaCha20-Poly1305, nonce aléatoire par chiffrement.
@@ -187,6 +254,34 @@ XChaCha20-Poly1305, nonce aléatoire par chiffrement.
 **AAD = `user_id ‖ entity_type ‖ entity_id`.** Ce détail n'est pas cosmétique : il empêche
 un serveur malveillant de déplacer le blob d'une tâche vers une autre, ou de rejouer un
 ancien enregistrement sous une identité différente.
+
+> **Correction (2026-08-21, revue finale du plan 3).** La concaténation simple écrite
+> ci-dessus est **ambiguë** et n'est pas ce qui est livré : `("ab", "c")` et `("a", "bc")`
+> produisent la même AAD, donc un serveur malveillant pourrait faire glisser un blob de
+> l'une vers l'autre — précisément l'attaque que l'AAD existe pour bloquer.
+>
+> **Forme qui fait foi**, chaque champ précédé de sa longueur sur 8 octets big-endian :
+>
+> ```
+> AAD = len(domaine)     ‖ domaine
+>     ‖ len(user_id)     ‖ user_id
+>     ‖ len(entity_type) ‖ entity_type
+>     ‖ len(entity_id)   ‖ entity_id
+>
+> domaine = "usagi/record/v1"   (ASCII, 15 octets)
+> ```
+>
+> Le préfixage en longueur rend la collision **structurellement impossible** : deux
+> triplets distincts ne peuvent pas produire la même suite d'octets. Une variante à
+> séparateur (`0x1F`) a été implémentée d'abord, mais elle n'est correcte que si aucun
+> champ ne contient le séparateur, ce qui exige une validation séparée que tout appelant
+> peut contourner — et qui interdit à jamais cet octet dans un champ éventuellement
+> fourni par l'utilisateur.
+>
+> Le préfixe de domaine n'est pas décoratif. Les AAD d'enregistrement et les constantes
+> `usagi/wrap/*` sont toutes employées sous la DEK ; leur distinction reposait sur
+> « les AAD d'enregistrement contiennent `0x1F`, les constantes non ». Le préfixage
+> supprime cette garantie incidente, donc elle est rendue explicite.
 
 Payload en clair avant chiffrement :
 
@@ -301,13 +396,16 @@ Ce point doit faire l'objet d'un test de non-régression dédié.
 GET  /v1/server-info                     (non authentifié)
   → { name, version, protocol_version, registration_enabled, min_client_version }
 
-POST /v1/auth/register                   (si registration_enabled)
+POST /v1/auth/prelogin                   (non authentifié)
+  { email } → { salt, kdf_params }
+POST /v1/auth/register                   (si registration_enabled, ou jeton d'invitation)
 POST /v1/auth/login
 POST /v1/auth/refresh
 POST /v1/auth/logout
 
-GET  /v1/keys                            → wrapped_dek, wrapped_private_key, public_key
+GET  /v1/keys                            → wrappedDek, wrappedDekRecovery, publicKey, wrappedPrivateKey
 PUT  /v1/keys                            (changement de mot de passe)
+  { currentAuthVerifier, authVerifier, authSalt, kdfParams, wrappedDek } → 204
 
 GET  /v1/devices
 DELETE /v1/devices/:id                   (révocation)
@@ -319,6 +417,43 @@ POST /v1/sync/push
 GET  /v1/sync/pull?cursor=<seq>&limit=500
   → { records: [ … ], next_cursor, has_more, server_time }
 ```
+
+> **Ajout (2026-08-21, lors de la rédaction du plan 2).** `prelogin` manquait à la
+> version d'origine, ce qui rendait la connexion **impossible** : pour calculer son
+> `authVerifier`, le client doit connaître le sel et les paramètres Argon2id du compte,
+> qu'il ne peut obtenir qu'après s'être connecté — une dépendance circulaire.
+>
+> Contrainte de sécurité attachée : `prelogin` doit renvoyer des paramètres **plausibles
+> et stables pour un email inconnu**, dérivés déterministiquement de l'email (par exemple
+> HMAC(secret serveur, email) comme sel de leurre). Sans cela, l'endpoint devient un
+> oracle d'énumération de comptes : une réponse différente entre email connu et inconnu
+> suffit à cartographier les utilisateurs d'une instance.
+
+> **Ajout (2026-08-21, lors de l'implémentation du plan 2).** `PUT /v1/keys` exige le
+> vérificateur **courant** en plus du nouveau. Sans cette preuve, un jeton d'accès volé
+> suffisait à écraser `auth_hash`, `auth_salt` et les quatre blobs en une transaction —
+> **y compris `wrapped_dek_recovery`**, donc la clé de récupération de 24 mots était
+> détruite avec le reste. Aucun chemin de retour n'existait : ni la récupération, ni un
+> autre appareil connecté, ni une sauvegarde serveur, puisque le serveur ne détient que
+> des blobs qu'il ne peut pas lire. Destruction de compte totale et irréversible depuis
+> un seul jeton court.
+>
+> Le coût pour le client est nul : il vient de dériver ce vérificateur pour
+> s'authentifier, et il demande de toute façon le mot de passe courant à l'utilisateur
+> dans un écran de changement de mot de passe.
+
+> **Nommage des champs (2026-08-21, après implémentation du plan 2).** Les noms ci-dessus
+> étaient écrits en `snake_case`. **L'API réelle utilise le `camelCase`** — c'est la
+> convention naturelle d'une API NestJS/TypeScript, et l'implémentation est cohérente de
+> bout en bout. Le spec est corrigé pour s'aligner sur elle, et non l'inverse.
+>
+> Ce n'est pas cosmétique : le serveur applique `forbidNonWhitelisted`, donc un client
+> écrit d'après l'ancienne graphie recevrait un 400 sur **chaque** requête, pas une
+> dégradation silencieuse. Le client Rust du plan 3 doit être écrit d'après cette page.
+>
+> Correction associée : `GET /v1/keys` renvoie **quatre** blobs, pas trois — la ligne
+> ci-dessus omettait `wrappedDekRecovery`, sans lequel la clé de récupération de 24 mots
+> serait inutilisable.
 
 ### 4.0 Versionnage et compatibilité
 
@@ -357,6 +492,20 @@ Entièrement côté client, puisque le serveur ne lit pas le contenu.
    récent gagne. À égalité stricte, départage par comparaison lexicographique du
    `device_id`. Sans ce départage, deux appareils peuvent trancher différemment le même
    conflit et **ne jamais converger**.
+
+   > **Précision (2026-08-23, lors de l'implémentation du plan 4a) : le `device_id` le
+   > plus grand gagne.** Cette phrase disait « comparaison lexicographique » sans fixer
+   > le sens. Les deux lectures convergent — c'est tout ce que le départage exige — donc
+   > l'ambiguïté était invisible tant qu'aucune valeur particulière n'était en jeu.
+   >
+   > Elle ne l'est plus. La migration 010 blanchit le `device_id` des estampilles
+   > héritées, qui portaient toutes le placeholder `"local"`. Or `""` trie **en dessous**
+   > de tout UUID : sous « le plus grand gagne », ces estampilles sans auteur perdent
+   > les égalités face à une écriture attribuée, ce qui est voulu — on préfère une
+   > écriture récente et identifiable à une écriture dont on ignore l'origine. Sous
+   > « le plus petit gagne », elles les **gagneraient toutes**, exactement l'inverse.
+   >
+   > Le sens est donc contraignant pour le moteur de fusion du plan 4c, pas cosmétique.
 
 2. **La purge est terminale.** Si un appareil purge une tâche pendant qu'un autre la
    modifie, la purge gagne. L'archivage (`deleted_at`) est un champ ordinaire soumis au
@@ -402,9 +551,22 @@ qui n'existent pas — ce qui est impossible.
 vérifier la compatibilité de protocole **avant** toute saisie, et savoir s'il faut afficher
 le formulaire d'inscription.
 
-`ALLOW_REGISTRATION` (défaut `false`) plus une commande CLI de création du premier compte :
-la plupart des instances seront personnelles et leur propriétaire ne veut pas qu'un inconnu
-y crée un compte.
+`ALLOW_REGISTRATION` (défaut `false`) : la plupart des instances seront personnelles et leur
+propriétaire ne veut pas qu'un inconnu y crée un compte.
+
+Pour amorcer une instance fermée, une CLI émet un **jeton d'invitation à usage unique**,
+que le client fournit à l'inscription. Le serveur ne stocke que le hash du jeton, avec une
+date d'expiration et une date d'utilisation.
+
+> **Correction (2026-08-21, lors de la rédaction du plan 2).** La version d'origine
+> prévoyait « une commande CLI de création du premier compte ». **C'est impossible sous
+> E2EE** : le serveur ne connaît pas le mot de passe, il ne peut donc produire ni
+> `wrapped_dek` ni `wrapped_private_key`. Les fabriquer côté serveur reviendrait à
+> détruire le chiffrement de bout en bout — le serveur détiendrait les clés.
+>
+> La CLI n'émet donc pas un compte mais une **autorisation de s'inscrire**. Toute la
+> cryptographie reste sur l'appareil. Bénéfice de bord : le même mécanisme sert plus tard
+> à inviter un second utilisateur sans jamais rouvrir l'inscription publique.
 
 **Validation d'URL côté client :** `https://` imposé, avec exception explicite pour
 `localhost`, `127.0.0.1` et les domaines `.local`, sans quoi l'auto-hébergement en réseau
@@ -517,6 +679,20 @@ implémenté et revu tâche par tâche. Il a livré des colonnes et une outbox *
 rien ne les lit encore. Cinq points doivent être traités **avant** que le moteur de
 synchronisation ne s'appuie dessus. Ils sont listés par ordre de dépendance.
 
+> **Décomposition (2026-08-23, avant rédaction du plan 4).** Ce qui était appelé
+> « plan 4 » recouvre trois livrables indépendants, et se découpe en trois plans :
+>
+> - **4a** — les six prérequis de cette section, entièrement côté client, sans réseau.
+> - **4b** — côté serveur : la table des enregistrements chiffrés, le compteur de
+>   séquence du §3.2, et les endpoints `POST /v1/sync/push` / `GET /v1/sync/pull`.
+>   Le plan 2 n'a livré que l'authentification, les clés, les appareils et
+>   `server-info` — **rien du §3 ni des deux routes de sync n'existe**.
+> - **4c** — le moteur client : pull → merge → push, LWW par champ, vidange de
+>   l'outbox, déclencheurs du §4.2.
+>
+> Chacun livre du logiciel testable seul, et 4a corrige le modèle de données existant :
+> il mérite d'être revu et mis en production sans être mêlé à de la logique réseau.
+
 ### 9.1 Trancher la sémantique de `sort_key`, puis re-backfiller intégralement
 
 `sort_order` — et donc `sort_key`, qui le mirroir — encode un ordre **par vue filtrée** :
@@ -526,6 +702,28 @@ dans aucune clé unique par ligne**, quelle que soit la stratégie d'ancrage.
 
 Il faut choisir : ordre scopé par projet (une séquence de clés par projet) ou ordre global
 unique. Puis **re-backfiller toutes les lignes depuis zéro**.
+
+> **Tranché (2026-08-23) : ordre global unique.** L'exploration du code a écarté
+> l'option par projet sur un fait, pas sur une préférence — le glisser-déposer est
+> actif dans Inbox, Aujourd'hui, Toutes les tâches et les vues filtrées par tag ou
+> priorité, qui traversent toutes les projets. Un ordre scopé par projet imposerait
+> de désactiver le réordonnancement dans ces vues : une régression fonctionnelle
+> visible, pas un détail d'implémentation.
+>
+> **Ce que le glisser-déposer devient.** Déposer une tâche entre deux voisines
+> visibles lui attribue `generateKeyBetween(clé_de_la_précédente, clé_de_la_suivante)`.
+> **Une seule ligne est écrite**, au lieu des `0..N-1` réécrits aujourd'hui sur tout
+> le sous-ensemble affiché. Les tâches masquées gardent leur clé ; la déposée atterrit
+> parmi elles à la position choisie. C'est ce que l'indexation fractionnaire rend
+> naturel, et c'est aussi ce qui supprime la collision décrite ci-dessous.
+>
+> **La bascule des lectures fait partie du même plan.** Aucun `ORDER BY` de production
+> ne lit `sort_key` aujourd'hui : il est écrit par `reorderTasks` et le backfill, et
+> l'affichage passe encore intégralement par `sort_order`. Écrire une nouvelle
+> sémantique sans basculer les lectures livrerait une propriété que rien n'exerce.
+> C'est aussi le moment le moins coûteux pour basculer : tant que `sort_key` n'est pas
+> lu, un changement correct est invisible et un changement faux est immédiatement
+> visible.
 
 Ne faire confiance à **aucune** valeur de `sort_key` existante. Deux causes distinctes de
 divergence coexistent :
@@ -561,12 +759,66 @@ Décider au passage ce que `bulkImport` doit faire des tombstones : en mode `rep
 `DELETE FROM tasks` les détruit physiquement, et en mode `merge` son `INSERT OR REPLACE`
 remet `field_updated_at`, `purged_at` et `sort_key` à NULL pour **toute** tâche importée.
 
+> **Tranché (2026-08-23) : l'import est une édition locale en masse, qui se propage —
+> derrière une confirmation explicite.**
+>
+> Deux précisions que l'exploration a ajoutées au constat ci-dessus. Le format d'export
+> ne transporte **aucune** colonne de sync : `ExportData.tasks` est typé `Task`, qui n'a
+> ni `field_updated_at`, ni `purged_at`, ni `sort_key`. Et `merge` n'est pas plus doux
+> que `replace` : sur une collision d'identifiant, `INSERT OR REPLACE` est un
+> DELETE-puis-INSERT en SQLite, donc il remet ces trois colonnes à NULL exactement
+> comme `replace`.
+>
+> **Le scénario à empêcher.** L'utilisateur supprime une tâche sur A ; le tombstone se
+> propage à B. Il restaure ensuite sur A une sauvegarde antérieure à la suppression.
+> L'`INSERT OR REPLACE` écrase le tombstone par une ligne vivante estampillée
+> maintenant, qui gagne le LWW et **ressuscite la tâche sur B**. Une restauration
+> locale annule une suppression à distance, sans que rien ne le signale.
+>
+> **Sémantique retenue :**
+> - Chaque ligne écrite par l'import est estampillée `field_updated_at` à maintenant,
+>   avec l'identifiant réel de l'appareil ; l'outbox la pousse comme n'importe quelle
+>   écriture locale.
+> - En mode `replace`, les lignes locales absentes de la sauvegarde sont
+>   **tombstonées**, pas supprimées physiquement — sans quoi la suppression ne se
+>   propage pas et le trigger DELETE remplit l'outbox d'entrées pointant vers des
+>   lignes disparues, exactement le défaut décrit pour `deleteProjectGroup`.
+> - L'écran d'import affiche un **avertissement explicite** et demande une
+>   **confirmation** avant d'agir : sous synchronisation, restaurer une sauvegarde
+>   n'est plus une opération locale, elle réécrit les autres appareils. L'utilisateur
+>   doit le savoir avant de cliquer, pas après.
+>
+> **Le format d'export ne change pas.** Il reste une sauvegarde de contenu métier,
+> lisible et stable, et les sauvegardes déjà produites restent importables. L'import
+> redérive les métadonnées de sync à l'écriture plutôt que de les transporter — leur
+> ajout ferait de l'export un format interne pour un gain qui ne se manifeste que dans
+> le cas étroit d'une restauration voulant recréer un état de sync exact.
+
 ### 9.5 Ajouter la notion de transaction à `DbDriver`
 
 `DbDriver` (`src/db/driver.ts`) n'expose que `execute` et `select`. Le §4.1 exige que le
 moteur purge ses propres entrées d'outbox **dans la même transaction** que l'application
 d'un changement distant : c'est inexprimable avec l'interface actuelle. C'est la plus
 grosse lacune d'interface laissée par le plan 1.
+
+> **Ce que `transaction` exige du transport (2026-08-25).** L'interface a été ajoutée par
+> le plan 4c, mais `tauri-plugin-sql` n'a pas d'API de transaction : l'adaptateur envoie
+> `BEGIN`, les statements, puis `COMMIT` comme autant de commandes indépendantes. Deux
+> propriétés du transport sont donc nécessaires, et aucune n'était acquise :
+>
+> 1. **Une seule connexion.** Le plugin ouvre un pool sqlx aux réglages par défaut
+>    (jusqu'à 10 connexions) et prend une connexion **par commande** : rien ne garantit
+>    que les statements d'une même transaction atterrissent sur la même. `src-tauri/src/db.rs`
+>    enregistre donc son propre pool à `max_connections(1)` (sans réaper d'inactivité, qui
+>    remplacerait la connexion entre un `BEGIN` et son `COMMIT`) et le frontend l'atteint
+>    par `Database.get`, jamais `Database.load` — qui reconstruirait le pool par défaut.
+> 2. **Une exclusion côté JS.** Une connexion unique rend les statements sérialisés, pas
+>    contigus : un `execute` émis pendant qu'une transaction est ouverte rejoint cette
+>    transaction (et disparaît avec son rollback), et un second `BEGIN` est refusé. Le
+>    `ConnectionLock` (`src/db/connection-lock.ts`) prend le verrou en exclusif pour une
+>    transaction, en partagé pour un statement isolé ; il est partagé par `Database`, donc
+>    commun au moteur et au repository de l'UI. Corollaire : l'imbrication de transactions
+>    est refusée explicitement plutôt que de bloquer sur le verrou.
 
 ### 9.6 Pièges documentés
 
@@ -577,6 +829,17 @@ grosse lacune d'interface laissée par le plan 1.
 - **`LOCAL_DEVICE_ID = "local"`** est un placeholder déjà persisté sur disque chez les
   utilisateurs. Le moteur devra le remplacer par un identifiant réel stocké dans
   `sync_state`, et réécrire les stamps existants.
+
+  > **Aggravation (2026-08-23).** Ce n'est pas seulement une valeur à remplacer : c'est
+  > la **même chaîne littérale sur toutes les installations**. Or le §5 départage les
+  > égalités LWW par comparaison lexicographique du `device_id`. Avec `"local"`
+  > partout, deux écritures concurrentes au même horodatage sont strictement égales et
+  > **le départage ne tranche jamais** — les appareils peuvent diverger sans converger.
+  > Le mécanisme de départage du §5 est donc inopérant tant que ce point n'est pas
+  > traité, et il l'est dans le plan 4a, pas dans le moteur.
+  >
+  > `sync_state` existe depuis la migration 009 mais **rien ne l'écrit ni ne le lit** à
+  > ce jour.
 - **`isIgnorable`** ne tolère que `/duplicate column name/i`, vérifié sous `better-sqlite3`
   mais **pas** sous `@tauri-apps/plugin-sql`. À confirmer par un rejeu hérité réel avant
   de s'y fier (voir la porte de sortie de release).
